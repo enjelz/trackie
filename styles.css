@@ -925,3 +925,22 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .cs-pk .cs-own { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
 .cs-pk .cs-own .input { flex: 1; min-width: 0; }
 .cs-pk .pk-foot .btn { width: 100%; }
+
+/* Monthly review */
+.rv-nav { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: -4px 0 12px; }
+.rv-nav button { width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--text); font-size: 20px; font-weight: 800; }
+.rv-nav button:disabled { opacity: .35; }
+.rv-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.rv-stats > div { background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 12px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.rv-stats b { font-size: 17px; word-break: break-word; }
+.rv-ins { margin: 0; padding-left: 18px; display: grid; gap: 6px; }
+.rv-cats { display: grid; gap: 12px; }
+.rv-row { display: flex; justify-content: space-between; gap: 10px; }
+.rv-cat .bar { margin: 5px 0 3px; }
+.rv-wd { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; height: 96px; align-items: end; }
+.rv-wd > div { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 100%; gap: 4px; }
+.rv-wd i { display: block; width: 70%; min-height: 3px; border-radius: 6px 6px 3px 3px; background: var(--bar-fill); }
+.rv-wd span { font-size: 11.5px; font-weight: 700; color: var(--muted); }
+.banner.tip { text-align: left; cursor: default; }
+.banner.tip + .banner.tip { margin-top: 8px; }
+.hero .sub { font-size: 13px; font-weight: 700; opacity: .9; margin: -8px 0 12px; }

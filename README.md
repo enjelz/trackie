@@ -50,13 +50,21 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - Every budget and bracket shows **% used, spent, left, and spendable per day**.
 - **A fresh start every period**: each budget resets to its normal amount on its own when a new week or month begins.
 - **Leftovers**: when a period ends with money left, Trackie asks what to do with it: **roll it over** on top of the next period's budget, send it to **Free spend**, or put it into savings or another budget. You can set a budget to always roll over, or always go to Free spend, so it happens on its own.
-- **🎈 Free spend**: a built-in budget for the money you haven't budgeted, to spend on anything. It's your income for the month (or your expected income), minus everything you've budgeted and saved, plus any leftovers you send to it. Spending in the Free spend category, or in categories without a budget, comes out of it. If a budget goes over, for example Food ₱500 past its limit, the ₱500 still counts as Food spending, Food shows as over budget, and Free spend goes down by ₱500.
+- **🎈 Free spend**: the money in your wallet that no budget is holding, to spend on anything. Your wallet is the total across all your accounts, so it works even without a regular income: money added straight to an account counts too. Free spend = your wallet − what your budgets still have left this period. Money you put into savings has already left your accounts, so it isn't counted. Spending in the Free spend category, or in categories without a budget, comes out of it. If a budget goes over, for example Food ₱500 past its limit, the ₱500 still counts as Food spending, Food shows as over budget, and Free spend goes down by ₱500.
+- **💡 Budget ideas**: when you keep spending on something from Free spend, such as a category without a budget, or the same note ("Milk tea") 3 or more times, Trackie suggests giving it its own category and budget, with an amount based on what you spent. Tap **Not now** to stop that suggestion.
 - **Your own categories**: Trackie starts with only 🎈 Free spend, because everyone spends differently. Add categories from a list of suggestions (Food, Rent, Pets, Travel…) or type your own, and do the same for subcategories, with suggestions that fit each category (Groceries and Dining out for Food, for example). You can add one right from **Quick add** with **+ New category** or **+ Sub**.
 - The Budgets tab is also where you manage **subscriptions and recurring payments**, and a single **Manage categories** button opens your categories.
 
 ### 🐷 Savings goals
-- Name each goal and say **what it's for**, with an optional target amount and date.
+- Pick a suggestion (📱 Phone, 💻 Laptop, 🛟 Emergency fund, ✈️ Travel…) or name your own goal, and say **what it's for**, with an optional target amount and date.
+- Money you put in **comes out of the account you choose** (GCash, bank, cash…), and each deposit remembers which account it came from. Your wallet goes down and your savings go up, and Home shows both: what's in your accounts, what's in savings, and the total.
 - Trackie shows your progress and **how much to save each month** to reach the goal on time.
+
+### 📊 Monthly review
+- Open it from Home (**📊 Monthly review**) or from Free spend, and flip through past months.
+- See what you spent compared with last month (a month in progress is compared with the same days of last month), money in, spending per day, and what you saved.
+- **Where it went**: every category with its share of your spending, how many times you spent on it, and the change from last month, plus your biggest expense and which days of the week you spend the most.
+- A few plain-language highlights, how many budgets stayed on track or went over, and budget ideas from your Free spend.
 
 ### 🤝 Owed & Debts
 - One card **per person**, with a list of items (🍔 Food, 🎟️ Tickets, 💸 Cash loan…).
@@ -124,7 +132,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.12.0` → `3.12.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.13.0` → `3.13.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 

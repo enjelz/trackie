@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.12.0';
+const APP_VERSION = '3.13.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -45,6 +45,8 @@ const EXPENSE_SUGGESTIONS = [
   ['Insurance', '🛡️', []],
   ['Other', '📦', []],
 ];
+const GOAL_SUGGESTIONS = [['Phone', '📱'], ['Laptop', '💻'], ['Emergency fund', '🛟'], ['Travel', '✈️'], ['Gadgets', '🎧'], ['Car', '🚗'],
+  ['House', '🏠'], ['Education', '🎓'], ['Wedding', '💍'], ['Gifts', '🎁'], ['Health', '🩺'], ['Concert', '🎤'], ['Business', '🏪'], ['Pet', '🐾']];
 const INCOME_SUGGESTIONS = [['Salary', '💼', []], ['Side hustle', '💻', []], ['Freelance', '🧑‍💻', []], ['Business', '🏪', []],
   ['Allowance', '🎒', []], ['Gifts received', '💝', []], ['Interest', '📈', []], ['Refunds', '↩️', []], ['Other income', '💰', []]];
 
@@ -665,46 +667,51 @@ function weeksStartingIn(m) {
 }
 // Spending that comes out of Free spend: the Free spend category and any category without a budget.
 const isFreeCat = (catId) => { const g = groupId(catId); return g === FREE || (g && !state.budgets[g]); };
-/* Free spend for a month = income − everything budgeted − money saved directly + leftovers sent to it
-   − what was spent freely − what budgets went over. */
+/* Free spend works from your wallet: the total across all accounts (savings deposits already left it),
+   minus what your budgets still hold for this period. Whatever isn't set aside is free to spend.
+   So income doesn't have to be logged: money added straight to an account counts too.
+   Spending without a budget, and anything a budget goes over, lowers the wallet and so lowers Free spend. */
+function balancesAsOf(date) {
+  const bal = {};
+  for (const a of state.accounts) bal[a.id] = Number(a.opening) || 0;
+  for (const t of state.transactions) if (t.date <= date) for (const [id, v] of effects(t)) if (id in bal) bal[id] += v;
+  return bal;
+}
 function freeStats(p) {
   const key = `f|${p.key}`;
   if (memo.has(key)) return memo.get(key);
-  const m = p.key;
-  const income = incomeBasis(m);
-  let budgeted = 0, over = 0;
+  const today = todayISO();
+  const at = today < p.end ? today : p.end; // the month so far, or its last day
+  const wallet = round2(at === today ? totalBalance() : sum(Object.values(balancesAsOf(at)), (v) => v));
+  const held = [];
   for (const gid of budgetIds()) {
     const b = state.budgets[gid];
-    for (const bp of b.period === 'weekly' ? weeksStartingIn(m) : [p]) {
-      if (bp.start < (b.since || '9999')) continue;
+    const bp = periodOf(b.period, at);
+    if (bp.start < (b.since || '9999')) continue;
+    const st = budgetStats(gid, bp);
+    if (st.left > 0.009) held.push({ gid, left: st.left });
+  }
+  const committed = round2(sum(held, (h) => h.left));
+  let over = 0;
+  for (const gid of budgetIds()) {
+    const b = state.budgets[gid];
+    for (const bp of b.period === 'weekly' ? weeksStartingIn(p.key) : [p]) {
+      if (bp.start < (b.since || '9999') || bp.start > at) continue;
       const st = budgetStats(gid, bp);
-      budgeted += st.base;
       if (st.left < 0) over += -st.left;
     }
   }
-  const fromMoves = new Set(state.moves.map((x) => x.txId).filter(Boolean));
-  const saved = sum(state.transactions.filter((t) => t.type === 'save' && t.date.startsWith(m) && !fromMoves.has(t.id)), (t) => (t.flow === 'out' ? -t.amount : t.amount));
-  let fromBudgets = 0, rolledIn = 0, mIn = 0;
-  const out = { free: 0, savings: 0, budget: 0, rollover: 0 };
-  for (const x of state.moves) {
-    if (freeTarget(x) === m) { if (x.budgetId === FREE) rolledIn += x.amount; else fromBudgets += x.amount; }
-    if (x.toKind === 'budget' && x.toId === FREE && x.toPeriod === m) mIn += x.amount;
-    if (x.budgetId === FREE && x.period === m) { const k = outKind(x); out[k] = (out[k] || 0) + x.amount; }
-  }
-  const mOut = out.savings + out.budget + out.rollover;
-  const base = round2(income.amount - budgeted - saved);
-  const available = round2(base + fromBudgets + rolledIn + mIn - mOut);
-  const spentFree = spentBetween(p.start, p.end, (t) => isFreeCat(t.catId));
+  const spentFree = spentBetween(p.start, at, (t) => isFreeCat(t.catId));
   const spent = round2(spentFree + over);
-  const left = round2(available - spent);
-  const planned = plannedFor((c) => isFreeCat(c), p);
-  const today = todayISO();
+  const left = round2(wallet - committed);
+  const available = round2(Math.max(0, left) + spent); // what Free spend had this month, before this month's free spending
+  const planned = plannedFor((c) => isFreeCat(c), { start: at, end: p.end });
   const daysLeft = today > p.end ? 0 : daysBetween(today < p.start ? p.start : today, p.end) + 1;
   const spendable = round2(left - planned);
   const res = {
-    gid: FREE, b: budgetOf(FREE), p, income, budgeted: round2(budgeted), saved: round2(saved), base,
-    fromBudgets: round2(fromBudgets), rolledIn: round2(rolledIn), mIn: round2(mIn), out, mOut: round2(mOut), available,
-    spentFree, over: round2(over), spent, left, planned, spendable, daysLeft,
+    gid: FREE, b: budgetOf(FREE), p, wallet, held, committed, savings: round2(sum(state.goals, goalSaved)),
+    spentFree, over: round2(over), spent, left, available, planned, spendable, daysLeft,
+    out: { free: 0, savings: 0, budget: 0, rollover: 0 }, mIn: 0, rolledIn: 0, mOut: 0, base: left,
     perDay: daysLeft ? round2(Math.max(0, spendable) / daysLeft) : 0,
     pct: available > 0 ? (spent / available) * 100 : (spent > 0 ? 100 : 0),
   };
@@ -718,7 +725,7 @@ const pctClass = (pct) => (pct > 100 ? 'over' : pct >= 80 ? 'warn' : '');
 // Last period's unused money, per budget (and Free spend), still waiting for a choice.
 function lastLeftovers() {
   const out = [];
-  for (const gid of [...budgetIds(), FREE]) {
+  for (const gid of budgetIds()) {
     const b = budgetOf(gid);
     const pp = prevPeriod(b.period, periodOf(b.period, todayISO()));
     if (pp.start < (b.since || '9999')) continue;
@@ -1261,6 +1268,7 @@ function viewHome() {
     <section class="hero">
       <div class="label">Total balance</div>
       <div class="big">${fmt(totalBalance())}</div>
+      ${saved > 0 ? `<div class="sub">🐷 ${fmt(saved)} in savings · ${fmt(totalBalance() + saved)} in all</div>` : ''}
       <div class="split">
         <div class="pill"><div class="label">↓ In this month</div><div class="v">${fmt(mt.income)}</div></div>
         <div class="pill"><div class="label">↑ Out this month</div><div class="v">${fmt(mt.expense)}</div></div>
@@ -1286,7 +1294,8 @@ function viewHome() {
     ${budgetSnapshot()}
 
     <section class="card">
-      <h2>Spending in ${esc(monthLabel(m, 'long').split(' ')[0])}</h2>
+      <div class="card-head"><h2>Spending in ${esc(monthLabel(m, 'long').split(' ')[0])}</h2>
+        ${state.transactions.some((t) => t.type === 'expense') ? `<button class="link" data-action="review">📊 Monthly review</button>` : ''}</div>
       ${donut(spentByGroup(m), mt.expense)}
     </section>
 
@@ -1526,6 +1535,7 @@ function viewBudgets() {
     </section>` : ''}
     ${leftoverBanners()}
     ${freeCard()}
+    ${freeTipsCard()}
     ${usesPct ? `<button class="note-card" data-action="income-basis">💡 Percentage budgets use ${basis.source === 'expected'
       ? `your expected monthly income of <b>${fmt(basis.amount)}</b>` : `income logged this month: <b>${fmt(basis.amount)}</b>`}. <span class="link">Change</span></button>` : ''}
     ${ids.length ? stats.map(card).join('') : unbudgeted.length ? `<div class="card empty">No budgets yet ${fx('💗')}<br>Pick a category below to give it a weekly or monthly limit.</div>`
@@ -1551,23 +1561,20 @@ function viewBudgets() {
 function freeCard() {
   const st = currentStats(FREE);
   const c = catById(FREE);
-  const noIncome = !(st.income.amount > 0);
+  const noAcc = !state.accounts.length;
   return `<button class="budget-card free-card" data-action="free-detail">
     <div class="bc-top">
       <span class="ic" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
-      <span class="bc-name"><b>${esc(c.name)}</b><span class="muted small">${esc(periodLabel('monthly', st.p))} · money not budgeted, for anything</span></span>
-      <span class="bc-pct ${pctClass(st.pct)}">${Math.round(st.pct)}%</span>
+      <span class="bc-name"><b>${esc(c.name)}</b><span class="muted small">Your wallet money that isn't in a budget, for anything</span></span>
     </div>
-    ${bar(st.pct, pctClass(st.pct))}
     <div class="bc-nums">
-      <span><span class="muted">Spent</span><b>${fmt(st.spent)}</b></span>
-      <span><span class="muted">Free</span><b>${fmt(st.available)}</b></span>
-      <span><span class="muted">${st.left >= 0 ? 'Left' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}">${fmt(Math.abs(st.left))}</b></span>
+      <span><span class="muted">${st.left >= 0 ? 'Free to spend' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}" data-fit="${Math.abs(st.left)}">${fmt(Math.abs(st.left))}</b></span>
+      <span><span class="muted">Spent freely in ${esc(monthLabel(st.p.key, 'long').split(' ')[0])}</span><b>${fmt(st.spent)}</b></span>
     </div>
-    <div class="bc-foot muted">${noIncome ? 'Log your income (or set your expected income) to see your Free spend.'
-      : `${fmt(st.income.amount)} ${st.income.source === 'expected' ? 'expected income' : 'income'} − ${fmt(st.budgeted)} budgeted${st.saved ? ` − ${fmt(st.saved)} saved` : ''}${st.fromBudgets + st.rolledIn > 0 ? ` + ${fmt(st.fromBudgets + st.rolledIn)} leftovers` : ''}${st.over ? ` · ${fmt(st.over)} covered budgets that went over` : ''}`}</div>
-    ${st.daysLeft && st.left > 0 ? `<div class="bc-foot"><b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day` : ''}</div>` : ''}
-    ${st.available < 0 ? `<div class="bc-foot expense">Your budgets add up to more than your income this month.</div>` : ''}
+    <div class="bc-foot muted">${noAcc ? 'Add your accounts in Wallet so Trackie knows how much money you have.'
+      : `${fmt(st.wallet)} in your wallet − ${fmt(st.committed)} still set aside in budgets`}</div>
+    ${st.left > 0 && st.daysLeft ? `<div class="bc-foot">${st.planned > 0 ? `🔁 ${fmt(st.planned)} in upcoming bills · ` : ''}<b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day until the month ends` : ''}</div>` : ''}
+    ${st.left < 0 ? `<div class="bc-foot expense">Your budgets still need ${fmt(-st.left)} more than what's in your wallet.</div>` : ''}
   </button>`;
 }
 function openFreeDetail() {
@@ -1575,66 +1582,240 @@ function openFreeDetail() {
   const p = periodOf('monthly', todayISO());
   const st = freeStats(p);
   const overs = budgetIds().map((gid) => ({ gid, over: (state.budgets[gid].period === 'weekly' ? weeksStartingIn(p.key) : [p])
-    .filter((bp) => bp.start >= (state.budgets[gid].since || '9999')).reduce((s, bp) => s + Math.max(0, -budgetStats(gid, bp).left), 0) }))
+    .filter((bp) => bp.start >= (state.budgets[gid].since || '9999') && bp.start <= todayISO()).reduce((s, bp) => s + Math.max(0, -budgetStats(gid, bp).left), 0) }))
     .filter((x) => x.over > 0.009);
   const unb = groupsOf('expense').filter((g) => g.id !== FREE && !state.budgets[g.id])
     .map((g) => ({ g, sp: spentBetween(p.start, p.end, (t) => groupId(t.catId) === g.id) })).filter((x) => x.sp > 0);
   const freeOnly = spentBetween(p.start, p.end, (t) => groupId(t.catId) === FREE);
-  const history = [];
-  for (let pp = prevPeriod('monthly', p), i = 0; i < 6 && pp.start >= (state.settings.freeSince || '9999'); i++, pp = prevPeriod('monthly', pp)) history.push(freeStats(pp));
+  const bal = balances();
   const tx = sortTx(state.transactions.filter((t) => t.type === 'expense' && t.date >= p.start && t.date <= p.end && isFreeCat(t.catId)));
   const row = (label, v, sign = '') => `<div><span>${label}</span><span>${sign}${fmt(v)}</span></div>`;
   openSheet(`${c.icon} ${c.name}`, `
-    <div class="muted small" style="margin:-8px 0 12px">${esc(periodLabel('monthly', p))} · the money left after your budgets, to spend on anything</div>
+    <div class="muted small" style="margin:-8px 0 12px">The money in your wallet that no budget is holding. Spend it on anything.</div>
     <div class="ring-row">
       ${ring(st.pct)}
       <div class="ring-stats">
-        <div><span class="muted small">${st.left >= 0 ? 'Left' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}" style="font-size:24px">${fmt(Math.abs(st.left))}</b></div>
-        <div class="small">${fmt(st.spent)} spent of ${fmt(st.available)}</div>
+        <div><span class="muted small">${st.left >= 0 ? 'Free to spend' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}" style="font-size:24px">${fmt(Math.abs(st.left))}</b></div>
+        <div class="small">${fmt(st.spent)} spent freely in ${esc(monthLabel(p.key, 'long').split(' ')[0])}</div>
         ${st.daysLeft && st.left > 0 ? `<div class="small"><b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day for ${st.daysLeft} days` : ' today'}</div>` : ''}
       </div>
     </div>
     <h4>How it's worked out</h4>
     <div class="breakdown small">
-      ${row(st.income.source === 'expected' ? 'Expected monthly income' : 'Income logged this month', st.income.amount)}
-      ${row('Set aside in budgets', st.budgeted, '−')}
-      ${st.saved > 0 ? row('Put into savings', st.saved, '−') : st.saved < 0 ? row('Taken out of savings', -st.saved, '+') : ''}
-      ${st.fromBudgets ? row('Leftovers sent here', st.fromBudgets, '+') : ''}
-      ${st.rolledIn ? row('Rolled over from last month', st.rolledIn, '+') : ''}
-      ${st.mIn ? row('Moved in from budgets', st.mIn, '+') : ''}
-      ${st.mOut ? row('Moved out (rolled over, saved, other budgets)', st.mOut, '−') : ''}
-      <div><span><b>Free to spend</b></span><span><b>${fmt(st.available)}</b></span></div>
+      ${state.accounts.filter((a) => !a.archived || bal[a.id]).map((a) => row(`${esc(a.icon)} ${esc(a.name)}`, bal[a.id])).join('') || '<div><span class="muted">No accounts yet</span><span></span></div>'}
+      <div><span><b>Your wallet</b></span><span><b>${fmt(st.wallet)}</b></span></div>
+      ${st.held.map((h) => row(`${esc(catById(h.gid).icon)} ${esc(catById(h.gid).name)} <span class="muted">still in its budget</span>`, h.left, '−')).join('')}
+      <div><span><b>Free to spend</b></span><span><b class="${st.left < 0 ? 'expense' : ''}">${st.left < 0 ? '−' : ''}${fmt(Math.abs(st.left))}</b></span></div>
     </div>
-    <h4>Spent from Free spend</h4>
+    ${st.savings > 0 ? `<p class="muted small">🐷 Your ${fmt(st.savings)} in savings already left your wallet when you saved it, so it isn't counted here.</p>` : ''}
+    <h4>Spent freely this month</h4>
     <div class="breakdown small">
       ${row(`${c.icon} ${c.name}`, freeOnly)}
       ${unb.map((x) => row(`${esc(x.g.icon)} ${esc(x.g.name)} <span class="muted">(no budget)</span>`, x.sp)).join('')}
       ${overs.map((x) => row(`${esc(catById(x.gid).icon)} ${esc(catById(x.gid).name)} <span class="expense">went over</span>`, x.over)).join('')}
       ${st.planned ? row('🔁 Upcoming bills still to come', st.planned) : ''}
     </div>
-    <div class="field" style="margin-top:14px"><span>Free spend left when the month ends</span>${seg([['ask', 'Ask me'], ['rollover', 'Roll over']], state.settings.freeLeftover || 'ask', 'f-left')}</div>
-    <div class="btn-row" style="margin:12px 0 4px">
-      <button class="btn secondary" data-x="income">${state.settings.expectedIncome > 0 ? 'Change expected income' : 'Set expected income'}</button>
-      <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Move unused money</button>
+    ${(() => { const t = freeSuggestions(...last30()); return t.length ? `<h4>💡 Ideas</h4>${tipsHTML(t, 'recent')}` : ''; })()}
+    <div class="btn-row" style="margin:14px 0 4px">
+      <button class="btn secondary" data-x="review">📊 Monthly review</button>
+      <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Save or move some</button>
     </div>
-    ${history.length ? `<h4>Past months</h4>${history.map((h) => `<div class="hist-row">
-      <span><b>${esc(periodLabel('monthly', h.p))}</b><span class="muted small">${fmt(h.spent)} of ${fmt(h.available)}${h.out.rollover ? ` · ${fmt(h.out.rollover)} rolled over` : ''}${h.out.savings ? ` · ${fmt(h.out.savings)} saved` : ''}</span></span>
-      <span class="${h.left < 0 ? 'expense' : 'income'} small">${h.left >= 0 ? fmt(h.left) + ' left' : fmt(-h.left) + ' short'}</span>
-      ${h.left > 0.009 ? `<button class="chip small-chip" data-x="move-past" data-period="${h.p.key}">Move</button>` : '<span></span>'}
-    </div>`).join('')}` : ''}
     ${tx.length ? `<h4>This month</h4><ul class="tx-list">${tx.slice(0, 15).map((t) => txItem(t, true)).join('')}</ul>` : ''}
   `, (sh) => {
-    bindSeg($('#f-left', sh), (v) => { state.settings.freeLeftover = v; save(); toast(v === 'rollover' ? 'Unused Free spend will roll over each month' : 'Trackie will ask each month'); });
-    sh.addEventListener('click', async (e) => {
+    sh.addEventListener('click', (e) => {
       const x = e.target.closest('[data-x]'); if (!x) return;
-      if (x.dataset.x === 'income') { if (await askExpectedIncome()) { render(); openFreeDetail(); } }
+      if (x.dataset.x === 'review') openReview();
       if (x.dataset.x === 'move') openMoveForm(FREE, p.key, 'savings');
-      if (x.dataset.x === 'move-past') openMoveForm(FREE, x.dataset.period, 'rollover');
     });
   });
 }
+/* ===================== ANALYSIS ===================== */
+const tagKey = (s) => String(s || '').toLowerCase().replace(/\s+/g, ' ').trim();
+const niceUp = (v) => (v <= 100 ? Math.ceil(v / 10) * 10 : Math.ceil(v / 100) * 100);
+/* Free spend that keeps coming back: categories without a budget used 3+ times,
+   and the same note or subcategory inside Free spend 3+ times. Each could be its own budget. */
+function freeSuggestions(start, end) {
+  const off = state.settings.tipsOff || [];
+  const txs = state.transactions.filter((t) => t.type === 'expense' && t.date >= start && t.date <= end && isFreeCat(t.catId));
+  const out = [];
+  const by = {};
+  for (const t of txs) {
+    const g = groupId(t.catId); if (g === FREE) continue;
+    (by[g] ||= { n: 0, sp: 0 }); by[g].n++; by[g].sp += t.amount;
+  }
+  for (const [gid, x] of Object.entries(by)) if (x.n >= 3 && !off.includes('b:' + gid)) out.push({ kind: 'budget', key: 'b:' + gid, gid, n: x.n, sp: round2(x.sp) });
+  const tags = {};
+  for (const t of txs) {
+    if (groupId(t.catId) !== FREE) continue;
+    const sub = t.catId !== FREE ? catById(t.catId) : null;
+    const label = sub ? sub.name : String(t.note || '').trim();
+    const k = tagKey(label); if (!k) continue;
+    (tags[k] ||= { label: label.charAt(0).toUpperCase() + label.slice(1), n: 0, sp: 0, subId: sub?.id || null }); tags[k].n++; tags[k].sp += t.amount;
+  }
+  for (const [k, x] of Object.entries(tags)) if (x.n >= 3 && !off.includes('c:' + k)) out.push({ kind: 'cat', key: 'c:' + k, tag: k, ...x, sp: round2(x.sp) });
+  return out.sort((a, b) => b.sp - a.sp).slice(0, 3);
+}
+function tipsHTML(tips, where) {
+  return tips.map((s) => {
+    const c = s.kind === 'budget' ? catById(s.gid) : null;
+    const icon = c ? c.icon : (s.subId ? catById(s.subId)?.icon : guessIcon(s.label));
+    const name = c ? c.name : s.label;
+    const body = c ? `You've spent on <b>${esc(name)}</b> ${s.n} times (${fmt(s.sp)}) and it has no budget, so it all came out of Free spend.`
+      : `<b>${esc(name)}</b> came up ${s.n} times in Free spend (${fmt(s.sp)}). Make it a category with its own budget?`;
+    return `<div class="banner tip" data-tip="${esc(s.key)}" data-where="${where}"><span class="bi">${esc(icon)}</span><span class="bt">${body}
+      <span class="chips" style="margin-top:8px"><button class="chip on" type="button" data-tip-go>${c ? 'Give it a budget' : 'Make it a category'}</button>
+      <button class="chip" type="button" data-tip-off>Not now</button></span></span></div>`;
+  }).join('');
+}
+// Turns a repeated Free spend note or subcategory into its own category, moves those entries, then opens its budget.
+function promoteFreeTag(s) {
+  const id = addCategory(s.label, s.subId ? catById(s.subId)?.icon : guessIcon(s.label), 'expense');
+  if (!id) return;
+  let moved = 0;
+  for (const t of state.transactions) {
+    if (t.type !== 'expense' || groupId(t.catId) !== FREE) continue;
+    if (s.subId ? t.catId === s.subId : (t.catId === FREE && tagKey(t.note) === s.tag)) { t.catId = id; moved++; }
+  }
+  if (s.subId) {
+    for (const r of state.recurring) if (r.catId === s.subId) r.catId = id;
+    state.categories = state.categories.filter((c) => c.id !== s.subId);
+  }
+  save(); render();
+  toast(`${catById(id).icon} ${catById(id).name} is now a category · ${moved} ${moved === 1 ? 'entry' : 'entries'} moved`);
+  openBudgetForm(id, { value: niceUp(s.sp) });
+}
+function runTip(key, go, start, end) {
+  const s = freeSuggestions(start, end).find((x) => x.key === key);
+  if (!go) { (state.settings.tipsOff ||= []).push(key); save(); render(); return toast('Okay, I won\'t suggest that again'); }
+  if (!s) return;
+  if (s.kind === 'budget') openBudgetForm(s.gid, { value: niceUp(s.sp) });
+  else promoteFreeTag(s);
+}
+const last30 = () => [addDays(todayISO(), -29), todayISO()];
+function freeTipsCard() {
+  const tips = freeSuggestions(...last30());
+  return tips.length ? `<div class="card"><h2>💡 Ideas from your Free spend</h2><div class="muted small" style="margin:-4px 0 10px">From the last 30 days</div>${tipsHTML(tips, 'recent')}</div>` : '';
+}
 
-/* ===================== WALLET ===================== */
+function reviewData(m) {
+  const start = m + '-01', end = periodOf('monthly', start).end, today = todayISO();
+  const to = end < today ? end : today;
+  const exp = state.transactions.filter((t) => t.type === 'expense' && t.date >= start && t.date <= end);
+  const total = sum(exp, (t) => t.amount);
+  const pm = addMonths(m, -1);
+  // A month still in progress is compared with the same days of last month, not all of it.
+  const partial = end > today;
+  const pEnd = partial ? (() => { const pe = periodOf("monthly", pm + "-01").end; const d = `${pm}-${today.slice(8)}`; return d < pe ? d : pe; })() : periodOf("monthly", pm + "-01").end;
+  const prevExp = state.transactions.filter((t) => t.type === "expense" && t.date >= pm + "-01" && t.date <= pEnd);
+  const prevTotal = sum(prevExp, (t) => t.amount);
+  const income = monthTotals(m).income;
+  const saved = sum(state.transactions.filter((t) => t.type === 'save' && t.date.startsWith(m)), (t) => (t.flow === 'out' ? -t.amount : t.amount));
+  const days = start > today ? 0 : daysBetween(start, to) + 1;
+  const cur = spentByGroup(m), prev = {};
+  for (const t of prevExp) { const g = groupId(t.catId) || "?"; prev[g] = round2((prev[g] || 0) + t.amount); }
+  const counts = {};
+  for (const t of exp) { const g = groupId(t.catId) || '?'; counts[g] = (counts[g] || 0) + 1; }
+  const groups = Object.entries(cur).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1])
+    .map(([gid, sp]) => ({ gid, sp, n: counts[gid] || 0, prev: prev[gid] || 0, share: total ? sp / total : 0 }));
+  const biggest = exp.slice().sort((a, b) => b.amount - a.amount)[0];
+  const wd = Array(7).fill(0);
+  for (const t of exp) wd[parseISO(t.date).getDay()] += t.amount;
+  const free = spentBetween(start, end, (t) => isFreeCat(t.catId));
+  let onTrack = 0, over = 0;
+  const overList = [];
+  for (const gid of budgetIds()) {
+    const b = state.budgets[gid];
+    const ps = b.period === 'weekly' ? weeksStartingIn(m).filter((w) => w.start <= today) : [periodOf('monthly', start)];
+    let o = 0, n = 0;
+    for (const p of ps) { if (b.since && p.end < b.since) continue; n++; const st = budgetStats(gid, p); if (st.spent > st.available + 0.005) o += st.spent - st.available; }
+    if (!n) continue;
+    if (o > 0) { over++; overList.push({ gid, o: round2(o) }); } else onTrack++;
+  }
+  return { m, pm, partial, start, end, total, prevTotal, income, saved, days, avg: days ? total / days : 0, groups, biggest, wd, free, onTrack, over, overList, count: exp.length };
+}
+function reviewInsights(d) {
+  const out = [];
+  const mon = (k) => esc(monthLabel(k, 'long').split(' ')[0]);
+  if (d.prevTotal > 0 && d.total > 0) {
+    const ch = (d.total - d.prevTotal) / d.prevTotal;
+    const partial = d.partial;
+    if (Math.abs(ch) >= 0.05) out.push(ch < 0 ? `${partial ? 'So far you\'ve' : 'You'} spent <b>${Math.round(-ch * 100)}% less</b> than ${partial ? 'by this point in' : 'in'} ${mon(d.pm)} 🎉`
+      : `${partial ? 'You\'ve already spent' : 'You spent'} <b>${Math.round(ch * 100)}% more</b> than ${partial ? 'by this point in' : 'in'} ${mon(d.pm)}.`);
+  }
+  const top = d.groups[0];
+  if (top && d.groups.length > 1) out.push(`${esc(catById(top.gid)?.name || 'Other')} took the biggest share: <b>${Math.round(top.share * 100)}%</b> of your spending.`);
+  const grew = d.groups.filter((g) => g.prev > 0 && g.sp - g.prev >= Math.max(d.total * 0.05, 1) && g.sp / g.prev >= 1.25).sort((a, b) => (b.sp - b.prev) - (a.sp - a.prev))[0];
+  if (grew) out.push(`${esc(catById(grew.gid)?.name || 'Other')} went up by <b>${fmt(grew.sp - grew.prev)}</b> from ${d.partial ? 'this point last month' : 'last month'}.`);
+  if (d.count >= 6) {
+    const max = Math.max(...d.wd), i = d.wd.indexOf(max);
+    const name = new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: 'long' });
+    if (max / d.total >= 0.25) out.push(`You spend the most on <b>${esc(name)}s</b> (${Math.round(max / d.total * 100)}% of the month).`);
+  }
+  if (d.total > 0 && d.free / d.total >= 0.4 && d.groups.length > 1) out.push(`<b>${Math.round(d.free / d.total * 100)}%</b> of your spending wasn't in any budget. Budgets for the things you buy often can help.`);
+  if (d.income > 0 && d.total > d.income) out.push(`You spent <b>${fmt(d.total - d.income)}</b> more than the income you logged.`);
+  if (d.saved > 0) out.push(`You put <b>${fmt(d.saved)}</b> into savings 🐷`);
+  if (d.onTrack && !d.over) out.push(`Every budget stayed on track 💗`);
+  return out;
+}
+function reviewHTML(d) {
+  const mon = esc(monthLabel(d.m, 'long'));
+  const ch = d.prevTotal > 0 ? (d.total - d.prevTotal) / d.prevTotal : null;
+  const thisMonth = monthOf(todayISO());
+  const insights = reviewInsights(d);
+  const tips = freeSuggestions(d.start, d.end);
+  const maxWd = Math.max(1, ...d.wd);
+  const order = [...Array(7).keys()].map((i) => (i + (Number(state.settings.weekStart) || 0)) % 7);
+  return `<div class="rv-nav"><button class="icon-btn" data-rv="-1" aria-label="Previous month">‹</button><b>${mon}</b>
+      <button class="icon-btn" data-rv="1" aria-label="Next month" ${d.m >= thisMonth ? 'disabled' : ''}>›</button></div>
+    ${!d.count ? `<div class="empty">No spending logged in ${mon}.</div>` : `
+    <div class="rv-stats">
+      <div><span class="muted small">Spent</span><b>${fmt(d.total)}</b>${ch !== null ? `<span class="small ${ch > 0 ? 'expense' : 'income'}">${ch > 0 ? '▲' : '▼'} ${Math.abs(Math.round(ch * 100))}% vs ${esc(monthShort(d.pm))}</span>` : ''}</div>
+      <div><span class="muted small">Money in</span><b>${fmt(d.income)}</b></div>
+      <div><span class="muted small">Per day</span><b>${fmt(d.avg)}</b></div>
+      <div><span class="muted small">Saved</span><b>${fmt(d.saved)}</b></div>
+    </div>
+    ${insights.length ? `<h4>What stood out</h4><ul class="rv-ins small">${insights.map((x) => `<li>${x}</li>`).join('')}</ul>` : ''}
+    <h4>Where it went</h4>
+    <div class="rv-cats">${d.groups.map((g) => {
+      const c = catById(g.gid) || UNKNOWN_CAT;
+      const diff = g.sp - g.prev;
+      return `<div class="rv-cat"><div class="rv-row"><span>${esc(c.icon)} ${esc(c.name)} <span class="muted small">· ${g.n}×</span></span><b>${fmt(g.sp)}</b></div>
+        <div class="bar"><i style="width:${Math.max(2, g.share * 100).toFixed(1)}%"></i></div>
+        <div class="rv-row muted small"><span>${Math.round(g.share * 100)}% of spending</span><span>${g.prev ? `${diff >= 0 ? '+' : '−'}${fmt(Math.abs(diff))} vs ${esc(monthShort(d.pm))}` : 'new this month'}</span></div></div>`;
+    }).join('')}</div>
+    ${d.biggest ? `<h4>Biggest expense</h4><ul class="tx-list">${txItem(d.biggest, true)}</ul>` : ''}
+    <h4>By day of the week</h4>
+    <div class="rv-wd">${order.map((i) => `<div><i style="height:${Math.round(d.wd[i] / maxWd * 100)}%" title="${esc(fmt(d.wd[i]))}"></i>
+      <span>${esc(new Date(2024, 0, 7 + i).toLocaleDateString(undefined, { weekday: 'narrow' }))}</span></div>`).join('')}</div>
+    ${d.onTrack + d.over ? `<h4>Budgets</h4><div class="breakdown small">
+      <div><span>💗 On track</span><span><b>${d.onTrack}</b></span></div>
+      ${d.overList.map((x) => `<div><span>${esc(catById(x.gid).icon)} ${esc(catById(x.gid).name)} <span class="expense">went over</span></span><span>${fmt(x.o)}</span></div>`).join('')}
+      <div><span>🎈 Free spend used</span><span>${fmt(d.free)}</span></div></div>` : ''}
+    `}
+    ${tips.length ? `<h4>💡 Ideas for your budgets</h4>${tipsHTML(tips, 'review')}` : ''}`;
+}
+function openReview(m = monthOf(todayISO())) {
+  let cur = m;
+  openSheet('📊 Monthly review', `<div id="rv">${reviewHTML(reviewData(cur))}</div>`, (sh) => {
+    const box = $('#rv', sh);
+    sh.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-rv]');
+      if (nav) { cur = addMonths(cur, Number(nav.dataset.rv)); box.innerHTML = reviewHTML(reviewData(cur)); return; }
+      const tip = e.target.closest('[data-tip]');
+      if (tip && e.target.closest('[data-tip-go],[data-tip-off]')) {
+        const d = reviewData(cur);
+        runTip(tip.dataset.tip, !!e.target.closest('[data-tip-go]'), d.start, d.end);
+        if (e.target.closest('[data-tip-off]')) box.innerHTML = reviewHTML(reviewData(cur));
+      }
+    });
+  });
+}
+document.addEventListener('click', (e) => {
+  const tip = e.target.closest('[data-tip][data-where="recent"]');
+  if (!tip || !e.target.closest('[data-tip-go],[data-tip-off]')) return;
+  runTip(tip.dataset.tip, !!e.target.closest('[data-tip-go]'), ...last30());
+});
+
 function viewWallet() {
   const s = ui.walletSeg;
   return `${seg([['accounts', 'Accounts'], ['savings', 'Savings'], ['debts', 'Owed & Debts']], s, 'wallet-seg', 'tabs-seg')}
@@ -2004,11 +2185,11 @@ async function askExpectedIncome() {
   save();
   return true;
 }
-function openBudgetForm(gid) {
+function openBudgetForm(gid, opts = {}) {
   if (gid === FREE) return openFreeDetail();
   const g = catById(gid); if (!g) return;
   const existing = state.budgets[gid];
-  const b = existing ? JSON.parse(JSON.stringify(existing)) : { period: 'monthly', mode: 'fixed', value: 0, subs: {} };
+  const b = existing ? JSON.parse(JSON.stringify(existing)) : { period: 'monthly', mode: 'fixed', value: opts.value || 0, subs: {} };
   const subsHtml = () => childrenOf(gid).map((s) => {
     const sv = b.subs[s.id] || { mode: 'fixed', value: '' };
     return `<div class="sub-alloc" data-sub="${s.id}">
@@ -2333,7 +2514,11 @@ function openAccountDetail(id) {
 /* ----- Savings goals ----- */
 function openGoalForm(goal) {
   const editing = !!goal;
+  const have = new Set(state.goals.map((x) => x.name.toLowerCase()));
+  const sugg = GOAL_SUGGESTIONS.filter(([n]) => !have.has(n.toLowerCase()));
   openSheet(editing ? 'Edit savings goal' : 'New savings goal', `<form id="g-form" autocomplete="off">
+    ${editing ? '' : `<div class="field"><span>Saving for…</span><div class="chips">${sugg.map(([n, ic]) =>
+      `<button type="button" class="chip" data-gs="${esc(n)}" data-ic="${ic}">${ic} ${esc(n)}</button>`).join('')}</div></div>`}
     <div class="add-cat">
       <div class="field"><span>Icon</span>${iconPicker('g-icon', goal?.icon || '🐷')}</div>
       <label class="field"><span>Name</span><input class="input" id="g-name" maxlength="40" placeholder="e.g. Emergency fund" value="${esc(goal?.name || '')}" required></label>
@@ -2343,18 +2528,36 @@ function openGoalForm(goal) {
       <label class="field"><span>Target amount</span>${moneyInput('g-target', goal?.target, { placeholder: 'Optional' })}</label>
       <label class="field"><span>Target date</span><input class="input" id="g-date" type="date" value="${goal?.targetDate || ''}"></label>
     </div>
-    <label class="field"><span>${editing ? 'Starting amount (before tracking)' : 'Already saved (optional)'}</span>${moneyInput('g-initial', goal?.initial)}</label>
+    <label class="field"><span>${editing ? 'Starting amount (before tracking)' : 'Put money in now (optional)'}</span>${moneyInput('g-initial', editing ? goal?.initial : 0)}</label>
+    ${editing ? '' : `<label class="field"><span>Take it from</span><select class="input" id="g-acc">${accountOptions(lastAccount(), { none: "It's already set aside (not in my accounts)" })}</select></label>
+      <div class="hint">Money you put in now leaves that account, so your wallet and Free spend stay accurate.</div>`}
     <button class="btn" type="submit">${editing ? 'Save' : 'Create goal'}</button>
     ${editing ? '<button class="btn danger" type="button" id="g-del">Delete goal</button>' : ''}
   </form>`, (sh) => {
+    sh.addEventListener('click', (e) => {
+      const s = e.target.closest('[data-gs]'); if (!s) return;
+      $('#g-name', sh).value = s.dataset.gs;
+      setIconValue($('#g-icon', sh), s.dataset.ic);
+      $$('[data-gs]', sh).forEach((x) => x.classList.toggle('on', x === s));
+    });
     $('#g-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
       const name = $('#g-name', sh).value.trim();
       if (!name) return toast('Enter a name');
+      const first = num($('#g-initial', sh).value) || 0;
+      const acc = editing ? null : ($('#g-acc', sh).value || null);
       const data = { name, icon: iconValue(sh, 'g-icon'), purpose: $('#g-purpose', sh).value.trim(), target: num($('#g-target', sh).value) || 0,
-        targetDate: $('#g-date', sh).value || '', initial: num($('#g-initial', sh).value) || 0 };
+        targetDate: $('#g-date', sh).value || '', initial: editing ? first : (acc ? 0 : first) };
       if (editing) Object.assign(goal, data);
-      else state.goals.push({ id: uid(), color: PALETTE[state.goals.length % PALETTE.length], ...data });
+      else {
+        const g = { id: uid(), color: PALETTE[state.goals.length % PALETTE.length], ...data };
+        state.goals.push(g);
+        // Money put in from an account is a deposit: it leaves that account.
+        if (acc && first > 0) {
+          state.settings.lastAccountId = acc;
+          state.transactions.push({ id: uid(), type: 'save', flow: 'in', amount: round2(first), goalId: g.id, accountId: acc, date: todayISO(), note: '', createdAt: Date.now() });
+        }
+      }
       save(); closeSheet(); ui.tab = 'wallet'; ui.walletSeg = 'savings'; render(); toast(editing ? 'Saved' : `Goal created ${fx('🐷')}`);
     });
     $('#g-del', sh)?.addEventListener('click', async () => {
@@ -3022,6 +3225,7 @@ document.addEventListener('click', (e) => {
     case 'left-rollover': quickLeftover(id, el.dataset.period, 'rollover'); break;
     case 'left-free': quickLeftover(id, el.dataset.period, 'free'); break;
     case 'free-detail': openFreeDetail(); break;
+    case 'review': openReview(); break;
     case 'income-basis': askExpectedIncome().then((ok) => { if (ok) { render(); toast('Saved'); } }); break;
     case 'add-account': openAccountForm(null); break;
     case 'account-detail': openAccountDetail(id); break;
