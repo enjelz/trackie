@@ -806,3 +806,10 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .fold-body { padding: 0 0 16px; }
 .fold[open] .fold-body { animation: fold-in .25s ease-out both; }
 @keyframes fold-in { from { opacity: 0; transform: translateY(-6px); } }
+
+/* Header row keeps one fixed height on every tab, so the logo never shifts
+   (Home has a greeting + date, other tabs just a title). */
+.brand-row { height: 50px; }
+.brand-text { display: flex; flex-direction: column; justify-content: center; height: 100%; }
+.brand-text h1 { line-height: 1.2; }
+.brand-text p { margin-top: 1px; }

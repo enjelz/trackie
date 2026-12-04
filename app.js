@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.6.1';
+const APP_VERSION = '3.6.2';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -67,10 +67,10 @@ const CURRENCIES = [
 
 const GREETINGS = {
   angel: {
-    morning: ['Good morning, {n} ☀️', 'Rise and shine, {n} 🌷', 'Morning, sunshine {n} ✨', 'Coffee first, {n}? ☕', 'Hello, pretty {n} 🌸', 'New day, new glow, {n} 💫'],
-    afternoon: ['Good afternoon, {n} 🌸', 'Hey there, {n} 💕', 'Afternoon slay, {n} 💅', 'Snack break, {n}? 🧋', 'Looking cute, {n} 🎀', 'Keep glowing, {n} ✨'],
-    evening: ['Good evening, {n} 🌙', 'Cozy night, {n} 🧸', 'Unwind time, {n} 🛁', 'Evening, lovely {n} 💜', 'Wind down, {n} 🌷'],
-    night: ['Still up, {n}? 🌌', 'Sweet dreams soon, {n} 💤', 'Night owl {n} 🦉', 'Midnight check-in, {n} 🌙'],
+    morning: ['Good morning, {n}', 'Rise and shine, {n}', 'Morning, sunshine {n}', 'Coffee first, {n}?', 'Hello, pretty {n}', 'New day, new glow, {n}'],
+    afternoon: ['Good afternoon, {n}', 'Hey there, {n}', 'Afternoon slay, {n}', 'Snack break, {n}?', 'Looking cute, {n}', 'Keep glowing, {n}'],
+    evening: ['Good evening, {n}', 'Cozy night, {n}', 'Unwind time, {n}', 'Evening, lovely {n}', 'Wind down, {n}'],
+    night: ['Still up, {n}?', 'Sweet dreams soon, {n}', 'Night owl {n}', 'Midnight check-in, {n}'],
   },
   orenz: {
     morning: ['Good morning, {n}.', 'Rise and grind, {n}.', "Morning, {n}. Let's go.", 'Up early, {n}?', 'New day, {n}.', 'Coffee and focus, {n}.'],
