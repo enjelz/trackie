@@ -29,6 +29,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - **Angel** is soft and cute, with four palettes: Blossom, Melon, Rose and Mocha.
 - **Orenz** is minimal and clean, with four palettes: Mono, Graphite, Midnight and Navy.
 - Every palette has a light and a dark mode, or follows your phone's setting.
+- The **logo changes color with your theme and palette**. In Orenz it is a dark tile with a light ring; in Angel the colors swap to a soft palette-colored tile with a dark ring. The splash screen and browser tab icon follow too.
 - A short splash screen plays each time you open the app (tap to skip), and the tabs slide in smoothly.
 - The greeting changes through the day, for example "Good morning, Angel" or "Stay sharp, Renz."
 
@@ -47,7 +48,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - **Subcategory brackets** split a budget into smaller limits, such as Groceries 60% and Coffee ₱1,200 inside Food.
 - Every budget and bracket shows **% used, spent, left, and spendable per day**.
 - **Leftovers**: send unused money **back to your wallet** in one tap, or move it into a savings goal or another budget. A new period always starts at its normal amount.
-- The Budgets tab is also where you manage your **categories, subscriptions and recurring payments**.
+- The Budgets tab is also where you manage **subscriptions and recurring payments**, and a single **Manage categories** button opens your categories.
 
 ### 🐷 Savings goals
 - Name each goal and say **what it's for**, with an optional target amount and date.
@@ -66,12 +67,15 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - Charts of spending by category and of the last 6 months.
 - Search and filter your activity by type, category, account and month.
 - Your own categories and subcategories, with an icon picker, 28 currencies, and clear confirmation dialogs with undo.
+- Dropdowns and dates open **Trackie-styled pickers** (a themed list and a month calendar) instead of the plain phone pop-ups.
 - A compact **More** tab: **Update app** at the top, then folded sections for Theme, Preferences, Backup & restore, and Reset.
 - **Backup and restore** (.json) and **export to a spreadsheet** (.csv).
 
 ---
 
 ## 📱 Install on your phone
+
+Trackie works best installed as an app. When you open the link in a browser, it **offers to install itself** (one tap in Chrome, or short steps for other browsers). If you open the link inside another app, such as Messenger, Facebook or Instagram, Trackie first asks **which browser to open it in**, because those built-in browsers can't install apps and keep your entries separately.
 
 **Android (Chrome)**
 1. Open **[enjelz.github.io/budget-tracker](https://enjelz.github.io/budget-tracker/)** in Chrome.
@@ -108,9 +112,13 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 | `manifest.webmanifest` | Install details: name, icons and colors |
 | `icons/` | App icons |
 | `docs/` | Logo and screenshots for this README |
+| `scripts/screenshots.mjs` | Takes the README screenshots with sample data |
+| `.github/workflows/screenshots.yml` | Retakes the screenshots automatically whenever the app's look changes |
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.6.1` → `3.6.2`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.7.0` → `3.7.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+
+**Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 
 > The site address and the storage key still use the old name `budget-tracker`. Changing them would make existing installs lose their data, so they stay as they are.

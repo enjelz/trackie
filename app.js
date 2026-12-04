@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.6.4';
+const APP_VERSION = '3.7.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -301,6 +301,59 @@ function palette(sk = skin()) {
   const list = PALETTES[sk] || [];
   return list.find((p) => p.id === state.settings.palettes?.[sk]) || list[0];
 }
+
+/* ---------- Logo colors (follow the theme + palette) ----------
+   Orenz: dark tile, light ring in the palette's colors (Navy is the original melon-on-navy logo).
+   Angel: the colors swap: a soft palette-colored tile with a dark ring and "t".
+   Keys: tile gradient (bg1, bg2), ring gradient (ring1, ring2), track, t, spark, dot,
+   plus splash text colors (tag, sub) and the splash glow. */
+const LOGO_COLORS = {
+  orenz: {
+    navy: { bg1: '#24344f', bg2: '#0d1b2a', ring1: '#f8c2b7', ring2: '#e46f6f', track: 'rgba(119,141,169,.28)', t: '#fff4f0', spark: '#f8b1ab', dot: '#f79f9f', tag: '#f8b1ab', sub: '#98a6b8', glow: 'rgba(247,159,159,.16)' },
+    mono: { bg1: '#2c2c2c', bg2: '#0c0c0c', ring1: '#ffffff', ring2: '#a6a6a6', track: 'rgba(255,255,255,.16)', t: '#ffffff', spark: '#e6e6e6', dot: '#c4c4c4', tag: '#e6e6e6', sub: '#8a8a8a', glow: 'rgba(255,255,255,.10)' },
+    graphite: { bg1: '#575757', bg2: '#1c1c1c', ring1: '#efefef', ring2: '#9c9c9c', track: 'rgba(255,255,255,.18)', t: '#f4f4f4', spark: '#d6d6d6', dot: '#bcbcbc', tag: '#e0e0e0', sub: '#a0a0a0', glow: 'rgba(255,255,255,.10)' },
+    midnight: { bg1: '#2e3540', bg2: '#000816', ring1: '#e8ebf0', ring2: '#8d96a3', track: 'rgba(181,188,198,.22)', t: '#eceef2', spark: '#c9d0da', dot: '#b5bcc6', tag: '#c9d0da', sub: '#8d96a3', glow: 'rgba(201,208,218,.12)' },
+  },
+  angel: {
+    melon: { bg1: '#f8c2b7', bg2: '#e46f6f', ring1: '#24344f', ring2: '#0d1b2a', track: 'rgba(13,27,42,.16)', t: '#0d1b2a', spark: '#ffffff', dot: '#fff4f0', tag: '#0d1b2a', sub: 'rgba(13,27,42,.68)', glow: 'rgba(255,255,255,.30)' },
+    blossom: { bg1: '#f9b4cf', bg2: '#a98cf0', ring1: '#4a2560', ring2: '#2a1640', track: 'rgba(42,22,64,.16)', t: '#2a1640', spark: '#ffffff', dot: '#fff4fa', tag: '#2a1640', sub: 'rgba(42,22,64,.68)', glow: 'rgba(255,255,255,.30)' },
+    rose: { bg1: '#ffb3c1', bg2: '#ff4d6d', ring1: '#800f2f', ring2: '#4d0819', track: 'rgba(77,8,25,.16)', t: '#4d0819', spark: '#ffffff', dot: '#fff2f4', tag: '#4d0819', sub: 'rgba(77,8,25,.68)', glow: 'rgba(255,255,255,.30)' },
+    mocha: { bg1: '#f3d7d9', bg2: '#b27b6f', ring1: '#6b4638', ring2: '#3e2a22', track: 'rgba(62,42,34,.16)', t: '#3e2a22', spark: '#ffffff', dot: '#fff7f5', tag: '#3e2a22', sub: 'rgba(62,42,34,.68)', glow: 'rgba(255,255,255,.30)' },
+  },
+};
+function logoColors() {
+  const set = LOGO_COLORS[skin()] || LOGO_COLORS.orenz;
+  return set[palette()?.id] || Object.values(set)[0];
+}
+let logoSeq = 0;
+// The Trackie mark as inline SVG. With no colors given it uses the --lg-* CSS variables, so it recolors live.
+function logoSVG(c = null) {
+  const v = (k) => (c ? c[k] : `var(--lg-${k})`);
+  const id = 'lg' + (++logoSeq);
+  return `<svg class="logo-svg" viewBox="0 0 100 100" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><defs>
+    <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:${v('bg1')}"/><stop offset="1" style="stop-color:${v('bg2')}"/></linearGradient>
+    <linearGradient id="${id}r" x1="0" y1="0" x2="1" y2="1"><stop offset="0" style="stop-color:${v('ring1')}"/><stop offset="1" style="stop-color:${v('ring2')}"/></linearGradient></defs>
+    <rect width="100" height="100" rx="23" fill="url(#${id}b)"/>
+    <g transform="translate(50 50.7) scale(.87) translate(-50 -50)" fill="none" stroke-linecap="round" stroke-linejoin="round">
+      <circle cx="50" cy="50" r="34" stroke-width="9" style="stroke:${v('track')}"/>
+      <circle cx="50" cy="50" r="34" stroke-width="9" stroke="url(#${id}r)" stroke-dasharray="167.3 213.6" transform="rotate(-18 50 50)"/>
+      <path d="M68.5 13.5 Q68.5 21.5 76.5 21.5 Q68.5 21.5 68.5 29.5 Q68.5 21.5 60.5 21.5 Q68.5 21.5 68.5 13.5 Z" stroke="none" style="fill:${v('spark')}"/>
+      <path d="M47.6 34 V56.8 C47.6 64.6 54.1 64.6 60.5 60.9 M38.4 44.2 H58.8" stroke-width="7.1" style="stroke:${v('t')}"/>
+      <circle cx="60.8" cy="54" r="2.6" stroke="none" style="fill:${v('dot')}"/>
+    </g></svg>`;
+}
+let lastLogoKey = '';
+function applyLogoColors() {
+  const c = logoColors();
+  const key = skin() + '/' + palette()?.id;
+  if (key === lastLogoKey) return;
+  lastLogoKey = key;
+  const root = document.documentElement;
+  for (const [k, val] of Object.entries(c)) root.style.setProperty('--lg-' + k, val);
+  // Browser tab icon follows too (the installed home-screen icon is fixed by the system).
+  const link = $('link[rel="icon"]');
+  if (link) { link.type = 'image/svg+xml'; link.href = 'data:image/svg+xml,' + encodeURIComponent(logoSVG(c)); }
+}
 function applyTheme() {
   const root = document.documentElement;
   root.dataset.skin = skin();
@@ -308,8 +361,9 @@ function applyTheme() {
   if (pal && pal !== PALETTES[skin()][0]) root.dataset.palette = pal.id; else delete root.dataset.palette;
   const t = state.settings.theme;
   if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
-  // Navy status bar while the splash is up, the theme's color after.
-  $('meta[name="theme-color"]').setAttribute('content', $('#splash') ? '#0d1b2a' : isDark() ? pal.bar[1] : pal.bar[0]);
+  applyLogoColors();
+  // Status bar matches the splash while it is up, the theme's color after.
+  $('meta[name="theme-color"]').setAttribute('content', $('#splash') ? logoColors().bg2 : isDark() ? pal.bar[1] : pal.bar[0]);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyTheme(); if (!sheetOpen) render(); });
 function chartColor(id, index) {
@@ -622,11 +676,143 @@ function openSheet(title, html, onMount) {
 }
 function closeSheet(fromPop = false) {
   if (!sheetOpen) return;
+  closePicker();
   sheetOpen = false;
   $('#sheet-root').innerHTML = '';
   if (!fromPop && history.state && history.state.sheet) history.back();
 }
+/* ---------- Themed pickers ----------
+   Android draws native <select> and date pop-ups itself, so they can't be styled. Every select.input and
+   date field gets a themed button instead; the real element stays (hidden) so forms keep reading .value,
+   and picking dispatches the usual input/change events. */
+const VALUE = { select: Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, 'value'), input: Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value') };
+const CHECK_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg>';
+const CHEV_DOWN = '<svg class="pk-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg>';
+let pickerClose = null;
+function closePicker() { if (pickerClose) pickerClose(); }
+function fieldLabel(el) {
+  return el.getAttribute('aria-label') || el.closest('.field, .setting, label')?.querySelector('span')?.textContent.trim() || 'Choose';
+}
+function openPickerLayer(title, html, onMount, cls = '') {
+  closePicker();
+  const back = document.createElement('div');
+  back.className = 'pk-back';
+  back.innerHTML = `<div class="pk ${cls}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
+    <div class="pk-head"><b>${esc(title)}</b><button type="button" class="x-btn" data-pk-close aria-label="Close">×</button></div>${html}</div>`;
+  document.body.appendChild(back);
+  const close = () => { back.classList.add('out'); setTimeout(() => back.remove(), 140); pickerClose = null; };
+  pickerClose = close;
+  back.addEventListener('click', (e) => { if (e.target === back || e.target.closest('[data-pk-close]')) close(); });
+  onMount($('.pk', back), close);
+}
+function fire(el) { el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); }
+
+function openSelectPicker(sel) {
+  const row = (o) => `<button type="button" class="pk-opt ${o.selected ? 'on' : ''}" data-v="${esc(o.value)}" ${o.disabled ? 'disabled' : ''}>
+    <span>${esc(o.textContent.trim())}</span>${o.selected ? CHECK_SVG : ''}</button>`;
+  const html = [...sel.children].map((c) => c.tagName === 'OPTGROUP'
+    ? `<div class="pk-group">${esc(c.label)}</div>${[...c.children].map(row).join('')}` : row(c)).join('');
+  openPickerLayer(fieldLabel(sel), `<div class="pk-list">${html}</div>`, (pk, close) => {
+    $('.pk-opt.on', pk)?.scrollIntoView({ block: 'center' });
+    pk.addEventListener('click', (e) => {
+      const b = e.target.closest('.pk-opt'); if (!b) return;
+      const changed = sel.value !== b.dataset.v;
+      sel.value = b.dataset.v;
+      close();
+      if (changed) fire(sel);
+    });
+  });
+}
+
+function openDatePicker(input) {
+  const min = input.min || '', max = input.max || '';
+  const required = input.required || !input.classList.contains('input'); // the Quick add date always has a value
+  let view = parseISO(input.value || todayISO()); view.setDate(1);
+  const monthFmt = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+  const wk = Number(state.settings.weekStart) || 0;
+  const dayNames = [...Array(7)].map((_, i) => new Intl.DateTimeFormat(undefined, { weekday: 'narrow' }).format(new Date(2024, 0, 7 + ((i + wk) % 7))));
+  const grid = () => {
+    const y = view.getFullYear(), m = view.getMonth();
+    const lead = (new Date(y, m, 1).getDay() - wk + 7) % 7;
+    const days = new Date(y, m + 1, 0).getDate();
+    let cells = '';
+    for (let i = 0; i < lead; i++) cells += '<span></span>';
+    for (let d = 1; d <= days; d++) {
+      const iso = toISO(new Date(y, m, d));
+      const off = (min && iso < min) || (max && iso > max);
+      cells += `<button type="button" class="pk-day ${iso === input.value ? 'on' : ''} ${iso === todayISO() ? 'today' : ''}" data-d="${iso}" ${off ? 'disabled' : ''}>${d}</button>`;
+    }
+    return cells;
+  };
+  const html = `<div class="pk-cal">
+    <div class="pk-month"><button type="button" class="pk-nav" data-m="-1" aria-label="Previous month"><svg viewBox="0 0 24 24"><path d="M15 6l-6 6 6 6"/></svg></button>
+      <b class="pk-mt"></b><button type="button" class="pk-nav" data-m="1" aria-label="Next month"><svg viewBox="0 0 24 24"><path d="M9 6l6 6-6 6"/></svg></button></div>
+    <div class="pk-wd">${dayNames.map((n) => `<span>${esc(n)}</span>`).join('')}</div>
+    <div class="pk-days"></div>
+    <div class="pk-foot">${required ? '' : '<button type="button" class="chip" data-clear>Clear</button>'}<button type="button" class="chip" data-today>Today</button></div></div>`;
+  openPickerLayer(fieldLabel(input), html, (pk, close) => {
+    const draw = () => { $('.pk-mt', pk).textContent = monthFmt.format(view); $('.pk-days', pk).innerHTML = grid(); };
+    const pick = (iso) => { const changed = input.value !== iso; input.value = iso; close(); if (changed) fire(input); };
+    draw();
+    pk.addEventListener('click', (e) => {
+      const nav = e.target.closest('[data-m]');
+      if (nav) { view = new Date(view.getFullYear(), view.getMonth() + Number(nav.dataset.m), 1); return draw(); }
+      const day = e.target.closest('.pk-day'); if (day && !day.disabled) return pick(day.dataset.d);
+      if (e.target.closest('[data-today]')) return pick(todayISO());
+      if (e.target.closest('[data-clear]')) pick('');
+    });
+    // Swipe left/right to change month
+    let sx = null;
+    pk.addEventListener('touchstart', (e) => { sx = e.touches[0].clientX; }, { passive: true });
+    pk.addEventListener('touchend', (e) => {
+      if (sx == null) return; const dx = e.changedTouches[0].clientX - sx; sx = null;
+      if (Math.abs(dx) > 50) { view = new Date(view.getFullYear(), view.getMonth() + (dx < 0 ? 1 : -1), 1); draw(); }
+    });
+  }, 'pk-date');
+}
+
+const niceDate = (iso) => {
+  const thisYear = parseISO(iso).getFullYear() === new Date().getFullYear();
+  return new Intl.DateTimeFormat(undefined, thisYear ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' }).format(parseISO(iso));
+};
+function enhanceFields(root = document) {
+  for (const el of root.querySelectorAll('select.input:not([data-pk]), input[type="date"]:not([data-pk])')) {
+    el.dataset.pk = '1';
+    const isSel = el.tagName === 'SELECT';
+    if (!isSel && !el.classList.contains('input')) {
+      // The Quick add date icon: keep its look, swap the native calendar for ours.
+      el.readOnly = true;
+      el.addEventListener('click', (e) => { e.preventDefault(); e.stopImmediatePropagation(); openDatePicker(el); }, true);
+      continue;
+    }
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = el.className + ' pk-btn' + (isSel ? '' : ' pk-date-btn');
+    if (el.id) btn.dataset.for = el.id;
+    el.after(btn);
+    el.hidden = true;
+    el.classList.add('pk-native');
+    const label = () => {
+      if (isSel) {
+        const o = el.selectedOptions[0];
+        btn.innerHTML = `<span>${esc(o ? o.textContent.trim() : '—')}</span>${CHEV_DOWN}`;
+      } else {
+        btn.innerHTML = `${CAL_SVG}<span class="${el.value ? '' : 'muted'}">${el.value ? esc(niceDate(el.value)) : 'No date'}</span>`;
+      }
+      btn.disabled = el.disabled;
+    };
+    const proto = isSel ? VALUE.select : VALUE.input;
+    Object.defineProperty(el, 'value', { configurable: true, get() { return proto.get.call(this); }, set(v) { proto.set.call(this, v); label(); } });
+    el.addEventListener('change', label);
+    if (isSel) new MutationObserver(label).observe(el, { childList: true, subtree: true, attributes: true });
+    btn.addEventListener('click', () => (isSel ? openSelectPicker(el) : openDatePicker(el)));
+    label();
+  }
+}
+new MutationObserver((muts) => { if (muts.some((m) => m.addedNodes.length)) enhanceFields(); }).observe(document.body, { childList: true, subtree: true });
+
 window.addEventListener('popstate', () => {
+  if (pickerClose) { closePicker(); if (sheetOpen) history.pushState({ sheet: true }, ''); return; }
   if (dialogCancel) { dialogCancel(); if (sheetOpen) history.pushState({ sheet: true }, ''); return; }
   if (sheetOpen) closeSheet(true);
 });
@@ -1053,12 +1239,12 @@ function viewActivity() {
     <div class="filters">
       <input class="search" id="f-q" type="search" placeholder="🔍  Search notes, categories, people…" value="${esc(f.q)}" autocomplete="off">
       <div class="two">
-        <select class="input" id="f-type">${TYPE_FILTERS.map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
-        <select class="input" id="f-month"><option value="all">All time</option>
+        <select class="input" id="f-type" aria-label="Type">${TYPE_FILTERS.map(([v, l]) => `<option value="${v}" ${f.type === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+        <select class="input" id="f-month" aria-label="Month"><option value="all">All time</option>
           ${months.map((m) => `<option value="${m}" ${f.month === m ? 'selected' : ''}>${esc(monthLabel(m, 'short'))}</option>`).join('')}</select>
-        <select class="input" id="f-cat"><option value="all">All categories</option>
+        <select class="input" id="f-cat" aria-label="Category"><option value="all">All categories</option>
           <optgroup label="Expenses">${catOptions('expense', f.cat)}</optgroup><optgroup label="Income">${catOptions('income', f.cat)}</optgroup></select>
-        <select class="input" id="f-account"><option value="all">All accounts</option>${accountOptions(f.account === 'all' ? '' : f.account)}</select>
+        <select class="input" id="f-account" aria-label="Account"><option value="all">All accounts</option>${accountOptions(f.account === 'all' ? '' : f.account)}</select>
       </div>
     </div>
     <div id="tx-results">${activityResults()}</div>`;
@@ -1175,11 +1361,7 @@ function viewBudgets() {
       }).join('')}
     </section>` : ''}
     ${recEntryCards()}
-    <button class="card cat-entry" data-action="manage-cats">
-      <span class="ic">${fx('🗂️', '▦')}</span>
-      <span class="meta"><span class="t">Categories</span>
-        <span class="s">${groupsOf('expense').length} expense · ${groupsOf('income').length} income · add, rename or add subcategories</span></span>
-      <span class="link">Manage</span></button>
+    <button class="btn secondary cats-btn" data-action="manage-cats">Manage categories</button>
     <p class="muted small center">Unused budget money never piles into next period — return it to your wallet, save it, or give it to another budget.</p>`;
 }
 
@@ -1303,9 +1485,10 @@ function viewMore() {
   const weekName = { 1: 'Monday', 0: 'Sunday', 6: 'Saturday' }[Number(s.weekStart)] || 'Monday';
   return `
     <section class="card app-card">
-      <img src="icons/icon-192.png" alt="" width="46" height="46">
+      <span class="app-logo">${logoSVG()}</span>
       <span class="meta"><span class="t">Trackie</span><span class="s">Version ${APP_VERSION}</span></span>
-      <button class="btn small-btn" data-action="force-update">Update app</button>
+      <span class="app-btns">
+      <button class="btn small-btn" data-action="force-update">Update app</button></span>
     </section>
 
     <section class="card fold-card">
@@ -1549,7 +1732,7 @@ function openBudgetForm(gid) {
     return `<div class="sub-alloc" data-sub="${s.id}">
       <span class="sn">${esc(s.icon)} ${esc(s.name)}</span>
       <input class="input money" type="text" inputmode="decimal" placeholder="—" value="${Number(sv.value) ? groupNum(String(sv.value)) : ''}" data-sv>
-      <select class="input" data-sm><option value="fixed" ${sv.mode !== 'percent' ? 'selected' : ''}>${esc(currencySymbol())}</option>
+      <select class="input" data-sm aria-label="Amount or percent"><option value="fixed" ${sv.mode !== 'percent' ? 'selected' : ''}>${esc(currencySymbol())}</option>
         <option value="percent" ${sv.mode === 'percent' ? 'selected' : ''}>%</option></select></div>`;
   }).join('');
 
@@ -2527,7 +2710,7 @@ document.addEventListener('visibilitychange', () => {
 /* ----- Splash: intro animation on every launch, then the app slides in. Tap to skip. ----- */
 function runSplash() {
   const splash = $('#splash');
-  if (!splash) return;
+  if (!splash) return afterSplash();
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   let gone = false;
   const hide = () => {
@@ -2539,6 +2722,7 @@ function runSplash() {
       splash.remove();
       document.body.classList.remove('splashing');
       applyTheme();
+      afterSplash();
       setTimeout(() => document.body.classList.remove('app-in'), 700);
     }, reduce ? 0 : 480);
   };
@@ -2546,9 +2730,132 @@ function runSplash() {
   setTimeout(hide, reduce ? 500 : 1700);
 }
 
+/* ===================== OPEN IN BROWSER + INSTALL =====================
+   Links opened inside Messenger, Facebook, Instagram, TikTok… load in that app's built-in browser,
+   which can't install Trackie and keeps its own separate storage. There we ask which real browser
+   to open in. In a real browser that isn't the installed app, we offer to install. */
+const UA = navigator.userAgent || '';
+const IS_IOS = /iPhone|iPad|iPod/i.test(UA) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/i.test(UA);
+const IN_APP_BROWSER = /FBAN|FBAV|FB_IAB|FBIOS|FB4A|Instagram|Messenger|Line\/|KAKAOTALK|MicroMessenger|Twitter|TikTok|musical_ly|Bytedance|Snapchat|LinkedInApp|Pinterest|GSA\/|; wv\)/i.test(UA);
+const isInstalled = () => matchMedia('(display-mode: standalone)').matches || matchMedia('(display-mode: fullscreen)').matches || navigator.standalone === true;
+const INSTALL_SNOOZE_KEY = 'trackie-install-snooze';
+let installEvt = null;
+let installShown = false;
+let splashDone = false;
+
+addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; offerInstall(); });
+addEventListener('appinstalled', () => {
+  installEvt = null;
+  if ($('#install-dlg')) { $('#dialog-root').innerHTML = ''; dialogCancel = null; }
+  toast('Trackie is installed. Open it from your home screen');
+  if (ui.tab === 'more') render();
+});
+
+function androidIntent(pkg) {
+  const target = location.host + location.pathname + location.search;
+  const extra = pkg ? `package=${pkg};S.browser_fallback_url=${encodeURIComponent('https://play.google.com/store/apps/details?id=' + pkg)};` : '';
+  return `intent://${target}#Intent;scheme=https;action=android.intent.action.VIEW;category=android.intent.category.BROWSABLE;${extra}end`;
+}
+function browserChoices() {
+  const rest = location.host + location.pathname + location.search;
+  if (IS_IOS) return [
+    ['Safari', 'Recommended on iPhone', 'x-safari-https://' + rest],
+    ['Chrome', '', 'googlechromes://' + rest],
+  ];
+  return [
+    ['Chrome', 'Recommended', androidIntent('com.android.chrome')],
+    ['Samsung Internet', '', androidIntent('com.sec.android.app.sbrowser')],
+    ['Microsoft Edge', '', androidIntent('com.microsoft.emmx')],
+    ['Firefox', '', androidIntent('org.mozilla.firefox')],
+    ['My default browser', 'Your phone picks or asks', androidIntent('')],
+  ];
+}
+function showBrowserGate() {
+  const gate = document.createElement('div');
+  gate.id = 'browser-gate';
+  gate.innerHTML = `<div class="bg-inner">
+    <div class="bg-logo">${logoSVG()}</div>
+    <h2>Open Trackie in your browser</h2>
+    <p>This link opened inside another app. Its built-in browser can't install Trackie, and anything you log here stays stuck in it. Pick a browser to continue:</p>
+    <div class="bg-list">${browserChoices().map(([name, note, href]) =>
+      `<a class="bg-opt" href="${esc(href)}"><b>${esc(name)}</b>${note ? `<small>${esc(note)}</small>` : ''}<span aria-hidden="true">›</span></a>`).join('')}</div>
+    ${IS_IOS ? '<p class="small">If nothing happens, tap the <b>⋯</b> or compass button in this screen and choose <b>Open in Safari</b>.</p>'
+      : '<p class="small">If nothing happens, tap <b>⋮</b> at the top and choose <b>Open in browser</b>.</p>'}
+    <button class="btn secondary" id="bg-copy">Copy link</button>
+    <button class="bg-stay" id="bg-stay">Continue here anyway</button>
+  </div>`;
+  document.body.appendChild(gate);
+  $('#bg-copy', gate).addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(location.href); toast('Link copied. Paste it in your browser'); }
+    catch { toast(location.href); }
+  });
+  $('#bg-stay', gate).addEventListener('click', () => { sessionStorage.setItem('trackie-stay', '1'); gate.remove(); offerInstall(); });
+}
+
+function installSteps() {
+  if (IS_IOS) return ['Tap the <b>Share</b> button <span class="ib">⬆︎</span> (at the bottom in Safari, top right in Chrome).', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.'];
+  return ['Tap the browser menu <b>⋮</b> (or <b>≡</b>).', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>.'];
+}
+// A centered pop-up (not a sheet) that appears on its own when Trackie is opened in a browser.
+function openInstall() {
+  if (isInstalled() || sheetOpen || dialogCancel) return;
+  installShown = true;
+  const canPrompt = !!installEvt;
+  const root = $('#dialog-root');
+  root.innerHTML = `<div class="dlg-back"><div class="dlg install-dlg" id="install-dlg" role="alertdialog" aria-modal="true" aria-label="Install Trackie">
+    <div class="is-logo">${logoSVG()}</div>
+    <h3>Get the Trackie app</h3>
+    <p>Trackie works best installed on your phone: it opens full screen, works offline, and keeps your data on your phone.</p>
+    ${canPrompt ? '' : `<ol class="is-steps">${installSteps().map((s) => `<li>${s}</li>`).join('')}</ol>`}
+    <div class="dlg-btns"><button type="button" class="btn secondary" data-r="0">${canPrompt ? 'Not now' : 'Later'}</button>
+      ${canPrompt ? '<button type="button" class="btn" data-r="1">Install</button>' : ''}</div>
+  </div></div>`;
+  const done = () => { root.innerHTML = ''; dialogCancel = null; };
+  const later = () => { localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5)); done(); }; // ask again tomorrow
+  dialogCancel = later;
+  $('.dlg-back', root).addEventListener('click', async (e) => {
+    const b = e.target.closest('[data-r]');
+    if (!b) { if (e.target.classList.contains('dlg-back')) later(); return; }
+    if (b.dataset.r === '0') return later();
+    const evt = installEvt;
+    installEvt = null;
+    done();
+    if (!evt) return;
+    evt.prompt();
+    const choice = await evt.userChoice.catch(() => ({}));
+    if (choice.outcome !== 'accepted') localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5));
+  });
+}
+// Called when the splash is gone and whenever the browser says installing is possible.
+function offerInstall() {
+  if (!splashDone || installShown || isInstalled() || $('#browser-gate')) return;
+  if (Number(localStorage.getItem(INSTALL_SNOOZE_KEY)) > Date.now()) return;
+  const mobile = IS_IOS || IS_ANDROID;
+  if (!installEvt && !mobile) return; // desktop: only when the browser supports installing
+  const tryOpen = () => {
+    if (installShown || isInstalled()) return;
+    if (sheetOpen || dialogCancel || !state.settings.onboarded) return setTimeout(tryOpen, 1500); // wait for onboarding/forms
+    openInstall();
+  };
+  // Give Chrome a moment to report installability (and to tell us it's already installed).
+  setTimeout(async () => {
+    if (!installEvt && navigator.getInstalledRelatedApps) {
+      try { if ((await navigator.getInstalledRelatedApps()).length) return; } catch {}
+    }
+    tryOpen();
+  }, installEvt ? 300 : 3500);
+}
+function afterSplash() {
+  splashDone = true;
+  if (IN_APP_BROWSER && !isInstalled() && !sessionStorage.getItem('trackie-stay')) showBrowserGate();
+  else offerInstall();
+}
+
 /* ===================== START ===================== */
+applyTheme(); // sets the logo colors before the splash animates
+$('#brand-logo').innerHTML = logoSVG();
 runSplash();
-applyTheme();
 save(); // persist any data migration right away
 const autoLogged = processRecurring();
 render();

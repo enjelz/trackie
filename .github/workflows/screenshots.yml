@@ -1,0 +1,47 @@
+# Retakes the README screenshots whenever the app's look changes, and commits them if they differ.
+name: README screenshots
+
+on:
+  push:
+    branches: [main]
+    paths: ['index.html', 'app.js', 'styles.css', 'icons/**', 'scripts/screenshots.mjs', '.github/workflows/screenshots.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: screenshots
+  cancel-in-progress: true
+
+jobs:
+  screenshots:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Install Playwright (Chromium)
+        run: |
+          npm init -y > /dev/null
+          npm install --no-save playwright@1
+          npx playwright install --with-deps chromium
+
+      - name: Take screenshots
+        run: |
+          python3 -m http.server 8765 > /dev/null 2>&1 &
+          sleep 2
+          node scripts/screenshots.mjs
+
+      - name: Commit if changed
+        run: |
+          if git diff --quiet -- docs/screenshots; then echo "Screenshots unchanged"; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add docs/screenshots
+          git commit -m "Update README screenshots"
+          git pull --rebase origin main
+          git push
