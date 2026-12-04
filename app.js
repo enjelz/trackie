@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.3.2';
+const APP_VERSION = '3.4.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -2473,12 +2473,17 @@ function checkForUpdate() {
   lastUpdateCheck = Date.now();
   swReg.update().catch(() => {});
 }
+// Remember the version we came from so the restarted app can say "Updated to vX".
+const markAutoUpdate = () => localStorage.setItem('budget-tracker-update', JSON.stringify({ from: APP_VERSION, manual: false, at: Date.now() }));
+let updating = false; // a manual update is running: it restarts the app itself
 function reloadForUpdate() {
+  if (updating) return;
   if (sheetOpen || dialogCancel) {
     if (reloadPending) return;
     reloadPending = true;
-    return toast('A new version is ready', () => location.reload(), 'Reload');
+    return toast('A new version is ready', () => { markAutoUpdate(); location.reload(); }, 'Reload');
   }
+  markAutoUpdate();
   location.reload();
 }
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
@@ -2496,32 +2501,96 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   addEventListener('online', checkForUpdate);
 }
 
-// Manual "Update app": fetch fresh copies of every file, drop the old offline copy, reload.
-// Only the app files are refreshed; your data (localStorage) is never touched.
+/* ----- Manual "Update app" with visible progress -----
+   1. Ask the server which version is live (sw.js, which the offline copy never serves).
+   2. Drop the offline copy, download every file fresh and check app.js really is the new version.
+   3. Count down, restart, and after the restart say whether it worked.
+   Your data (localStorage) is never touched. */
 const APP_FILES = ['./', './index.html', './styles.css', './app.js', './sw.js', './manifest.webmanifest'];
-async function forceUpdate() {
-  if (!navigator.onLine) return dialog({ icon: '📶', title: 'You’re offline', message: 'Connect to the internet, then tap <b>Update app</b> again.', ok: 'OK', cancel: null });
-  let latest = '';
-  try {
-    const res = await fetch('./app.js', { cache: 'no-store' });
-    latest = ((await res.text()).match(/APP_VERSION = '([^']+)'/) || [])[1] || '';
-  } catch {
-    return dialog({ icon: '📶', title: 'Couldn’t reach the server', message: 'Check your connection and try again.', ok: 'OK', cancel: null });
-  }
-  const newer = latest && latest !== APP_VERSION;
-  const ok = await dialog({
-    icon: newer ? '✨' : '✅',
-    title: newer ? `Version ${latest} is available` : 'You’re up to date',
-    message: newer ? `You have v${APP_VERSION}. Update now? Your data stays safe.`
-      : `You have the latest version (v${APP_VERSION}). You can still reload the app if something looks off.`,
-    ok: newer ? 'Update now' : 'Reload app', cancel: newer ? 'Later' : 'Close',
+const UPDATE_KEY = 'budget-tracker-update';
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+function updateUI({ icon, title, text = '', pct = null, buttons = [] }) {
+  const root = $('#dialog-root');
+  root.innerHTML = `<div class="dlg-back"><div class="dlg upd" role="alertdialog" aria-live="polite">
+    <div class="dlg-ic">${icon}</div><h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ''}
+    ${pct !== null ? `<div class="bar upd-bar"><i style="width:${pct}%"></i></div>` : ''}
+    ${buttons.length ? `<div class="dlg-btns">${buttons.map((b, i) => `<button type="button" class="btn ${b.secondary ? 'secondary' : ''}" data-u="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}
+  </div></div>`;
+  return new Promise((resolve) => {
+    if (!buttons.length) return resolve(-1);
+    $$('[data-u]', root).forEach((el) => { el.onclick = () => { root.innerHTML = ''; resolve(Number(el.dataset.u)); }; });
   });
-  if (!ok) return;
-  toast('Updating…');
+}
+async function latestVersion() {
+  const res = await fetch(`./sw.js?fresh=${Date.now()}`, { cache: 'no-store' });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return ((await res.text()).match(/VERSION = '([^']+)'/) || [])[1] || '';
+}
+async function forceUpdate() {
+  if (!navigator.onLine) return updateUI({ icon: '📶', title: 'You’re offline', text: 'Connect to the internet, then tap <b>Update app</b> again.', buttons: [{ label: 'OK' }] });
+  updateUI({ icon: '🔎', title: 'Checking for updates…', text: `You have v${APP_VERSION}.`, pct: 10 });
+  let latest = '';
+  try { [latest] = await Promise.all([latestVersion(), wait(600)]); } catch {
+    return updateUI({ icon: '📶', title: 'Couldn’t reach the server', text: 'Check your connection and try again.', buttons: [{ label: 'OK' }] });
+  }
+  if (latest && latest !== APP_VERSION) {
+    const pick = await updateUI({ icon: '✨', title: `Version ${latest} is available`, text: `You have v${APP_VERSION}. Your data stays safe.`,
+      buttons: [{ label: 'Later', secondary: true }, { label: 'Update now' }] });
+    if (pick === 1) installUpdate(latest);
+  } else {
+    const pick = await updateUI({ icon: '✅', title: 'You’re up to date', text: `<b>v${APP_VERSION}</b> is the newest version (checked just now).`,
+      buttons: [{ label: 'Reinstall', secondary: true }, { label: 'OK' }] });
+    if (pick === 0) installUpdate(APP_VERSION);
+  }
+}
+async function installUpdate(target) {
+  const step = (pct, text) => updateUI({ icon: '⬇️', title: `Updating to v${target}…`, text, pct });
+  updating = true;
   try {
-    await Promise.all(APP_FILES.map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+    step(20, 'Clearing the old offline copy…');
     if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
     if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
-  } catch { /* reload anyway */ }
+    let n = 0, appText = '';
+    for (const u of APP_FILES) {
+      const res = await fetch(u, { cache: 'reload' });
+      if (!res.ok) throw new Error(`${u}: HTTP ${res.status}`);
+      if (u === './app.js') appText = await res.text();
+      n += 1;
+      step(20 + Math.round((n / APP_FILES.length) * 60), `Downloading files… ${n} of ${APP_FILES.length}`);
+    }
+    const got = (appText.match(/APP_VERSION = '([^']+)'/) || [])[1];
+    if (got !== target) throw new Error(`server still has v${got}`);
+  } catch (err) {
+    console.warn('Update failed:', err);
+    // The offline copy comes back by itself the next time the app starts.
+    updating = false;
+    const pick = await updateUI({ icon: '⚠️', title: 'Update didn’t finish', text: `You’re still on v${APP_VERSION} and your data is safe. If a new version was just released, GitHub may need a minute to publish it.`,
+      buttons: [{ label: 'Close', secondary: true }, { label: 'Try again' }] });
+    if (pick === 1) installUpdate(target);
+    return;
+  }
+  localStorage.setItem(UPDATE_KEY, JSON.stringify({ from: APP_VERSION, to: target, manual: true, at: Date.now() }));
+  for (let s = 3; s > 0; s -= 1) {
+    updateUI({ icon: '🔄', title: 'Downloaded ✓', text: `Restarting the app in <b>${s}</b>…`, pct: 80 + (4 - s) * 5 });
+    await wait(1000);
+  }
   location.reload();
 }
+// Runs at startup: after an update restart, say clearly whether it worked.
+function reportUpdate() {
+  let u = null;
+  try { u = JSON.parse(localStorage.getItem(UPDATE_KEY) || 'null'); } catch { /* ignore */ }
+  if (!u) return;
+  localStorage.removeItem(UPDATE_KEY);
+  if (Date.now() - (u.at || 0) > 15 * 60 * 1000) return;
+  if (!u.manual) { if (APP_VERSION !== u.from) toast(`Updated to v${APP_VERSION} ✨`); return; }
+  if (APP_VERSION === u.to) {
+    updateUI({ icon: '🎉', title: `You’re on v${APP_VERSION}`,
+      text: u.from !== APP_VERSION ? `Updated from v${esc(u.from)}. All your data is right where you left it.` : 'The app was reinstalled. All your data is right where you left it.',
+      buttons: [{ label: 'Nice!' }] });
+  } else {
+    updateUI({ icon: '⚠️', title: 'Still on the old version', text: `You’re on v${APP_VERSION}, but v${esc(u.to)} was downloaded. Tap <b>Try again</b>.`,
+      buttons: [{ label: 'Close', secondary: true }, { label: 'Try again' }] }).then((p) => { if (p === 1) installUpdate(u.to); });
+  }
+}
+reportUpdate();

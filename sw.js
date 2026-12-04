@@ -1,6 +1,7 @@
 /* Service worker: makes the app load and work with no internet connection.
-   Bump CACHE when you change any app file so phones pick up the new version. */
-const CACHE = 'budget-tracker-v8';
+   On every release, set VERSION here and APP_VERSION in app.js to the same new value. */
+const VERSION = '3.4.0';
+const CACHE = 'budget-tracker-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
@@ -45,6 +46,8 @@ self.addEventListener('fetch', (event) => {
     return;
   }
   if (url.origin !== self.location.origin) return;
+  // Version checks must always hit the server, never the offline copy.
+  if (url.pathname.endsWith('/sw.js') || url.searchParams.has('fresh')) return;
 
   // App files: serve from cache (instant + offline), refresh in the background when online.
   event.respondWith((async () => {

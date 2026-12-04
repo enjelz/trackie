@@ -95,4 +95,4 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** bump `CACHE` in `sw.js` (for example `budget-tracker-v4` → `budget-tracker-v5`) and `APP_VERSION` in `app.js`, then push. Open apps notice the new version when they come back to the foreground and reload themselves. **More → Update app** forces a refresh. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.4.0` → `3.4.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves. **More → Update app** forces a refresh. Users' data is always kept.
