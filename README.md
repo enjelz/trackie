@@ -76,7 +76,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 
 ## 📱 Install on your phone
 
-Trackie works best installed as an app. When you open the link in a browser, it **offers to install itself**: first you pick your look (theme and app icon), then install in one tap in Chrome, or with short steps in other browsers. If you open the link inside another app, such as Messenger, Facebook or Instagram, Trackie first asks **which browser to open it in**, because those built-in browsers can't install apps and keep your entries separately.
+Trackie works best installed as an app. When you open the link in a browser, it **offers to install itself**: first you pick your look (theme and app icon), then install in one tap in Chrome, or with short steps in other browsers. Chrome only allows the one-tap Install after you have used the page for a little while, so the button appears as soon as it does, even if you already tapped "Not now". If you open the link inside another app, such as Messenger, Facebook or Instagram, Trackie first asks **which browser to open it in**, because those built-in browsers can't install apps and keep your entries separately.
 
 **Android (Chrome)**
 1. Open **[enjelz.github.io/budget-tracker](https://enjelz.github.io/budget-tracker/)** in Chrome.
@@ -121,7 +121,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.8.0` → `3.8.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.8.1` → `3.8.2`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 

@@ -1,6 +1,6 @@
 /* Service worker: makes the app load and work with no internet connection.
    On every release, set VERSION here and APP_VERSION in app.js to the same new value. */
-const VERSION = '3.8.0';
+const VERSION = '3.8.1';
 const CACHE = 'budget-tracker-' + VERSION;
 const ASSETS = [
   './',

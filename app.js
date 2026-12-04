@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.8.0';
+const APP_VERSION = '3.8.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -2801,7 +2801,13 @@ let installEvt = null;
 let installShown = false;
 let splashDone = false;
 
-addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; offerInstall(); });
+addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  installEvt = e;
+  if ($('#install-dlg')) upgradeInstall();
+  else if (installShown || Number(localStorage.getItem(INSTALL_SNOOZE_KEY)) > Date.now()) { if (splashDone) nudgeInstall(); }
+  else offerInstall();
+});
 addEventListener('appinstalled', () => {
   installEvt = null;
   if (!state.settings.appIcon) { state.settings.appIcon = appIconKey(); save(); } // the icon is fixed from now on
@@ -2871,7 +2877,7 @@ async function setAppIcon(key) {
       message: 'Your phone swaps the home-screen icon by itself the next time it checks for app changes, usually within a day of opening Trackie. Chrome may ask you to confirm the new icon. If it still hasn\'t changed after a few days, remove Trackie from your home screen and install it again from Chrome. Your data stays.' });
   }
   const link = `${location.origin}${location.pathname}?icon=${key}`;
-  const go = dialog({ icon, title: 'Re-add Trackie for the new icon', cancel: 'Later', ok: 'Export backup',
+  const go = dialog({ icon, title: 'Re-add Trackie for the new icon', cancel: 'Not now', ok: 'Export backup',
     message: `iPhone keeps an app's icon until it is added again, and removing Trackie also removes its data. So:
       <ol class="is-steps">
         <li><b>Export a backup</b> first (button below) and save it to Files.</li>
@@ -2895,6 +2901,34 @@ function pickLook(key) {
   $$('#install-dlg .ic-opt').forEach((b) => { const on = b.dataset.icon === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
 }
 
+// The pop-up's bottom part: Chrome's one-tap Install when the browser allows it, else the menu steps.
+function installFoot(canPrompt) {
+  return `${canPrompt ? '' : `<ol class="is-steps">${installSteps().map((s) => `<li>${s}</li>`).join('')}</ol>`}
+    <div class="dlg-btns"><button type="button" class="btn secondary" data-r="0">Not now</button>
+      ${canPrompt ? '<button type="button" class="btn" data-r="1">Install</button>' : ''}</div>`;
+}
+async function runInstallPrompt() {
+  const evt = installEvt;
+  installEvt = null;
+  if (!evt) return;
+  evt.prompt();
+  const choice = await evt.userChoice.catch(() => ({}));
+  if (choice.outcome !== 'accepted') localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5));
+}
+// Chrome said yes after the pop-up was already up (it usually waits ~30 s of use): swap the steps for Install.
+function upgradeInstall() {
+  const foot = $('#install-dlg .is-foot');
+  if (foot && !$('[data-r="1"]', foot)) foot.innerHTML = installFoot(true);
+}
+// Chrome said yes after the person tapped "Not now": a short nudge with an Install button, at most once a day.
+const INSTALL_NUDGE_KEY = 'trackie-install-nudge';
+function nudgeInstall() {
+  if (isInstalled() || !installEvt || $('#browser-gate')) return;
+  if (Number(localStorage.getItem(INSTALL_NUDGE_KEY)) > Date.now()) return;
+  if (sheetOpen || dialogCancel) return setTimeout(nudgeInstall, 4000);
+  localStorage.setItem(INSTALL_NUDGE_KEY, String(Date.now() + 864e5));
+  toast('Trackie can be installed now', runInstallPrompt, 'Install');
+}
 // A centered pop-up (not a sheet) that appears on its own when Trackie is opened in a browser.
 function openInstall() {
   if (isInstalled() || sheetOpen || dialogCancel) return;
@@ -2906,9 +2940,7 @@ function openInstall() {
     <h3>Get the Trackie app</h3>
     <p>Trackie works best installed: it opens full screen, works offline, and keeps your data on your phone. First, pick your look. It sets your theme and your home-screen icon.</p>
     <div class="is-looks">${appIconPicker(appIconKey())}</div>
-    ${canPrompt ? '' : `<ol class="is-steps">${installSteps().map((s) => `<li>${s}</li>`).join('')}</ol>`}
-    <div class="dlg-btns"><button type="button" class="btn secondary" data-r="0">${canPrompt ? 'Not now' : 'Later'}</button>
-      ${canPrompt ? '<button type="button" class="btn" data-r="1">Install</button>' : ''}</div>
+    <div class="is-foot">${installFoot(canPrompt)}</div>
   </div></div>`;
   const done = () => { root.innerHTML = ''; dialogCancel = null; };
   const later = () => { localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5)); done(); }; // ask again tomorrow
@@ -2919,13 +2951,8 @@ function openInstall() {
     const b = e.target.closest('[data-r]');
     if (!b) { if (e.target.classList.contains('dlg-back')) later(); return; }
     if (b.dataset.r === '0') return later();
-    const evt = installEvt;
-    installEvt = null;
     done();
-    if (!evt) return;
-    evt.prompt();
-    const choice = await evt.userChoice.catch(() => ({}));
-    if (choice.outcome !== 'accepted') localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5));
+    runInstallPrompt();
   });
 }
 // Called when the splash is gone and whenever the browser says installing is possible.
