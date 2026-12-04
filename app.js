@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.18.0';
+const APP_VERSION = '3.18.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1564,8 +1564,43 @@ function viewBudgets() {
     <section class="card list-card rec-list">${recEntryCards()}</section>`;
 }
 // Add categories, then set a budget for each new one in turn.
+/* Budgets → + Add category: pick ONE (one of yours without a budget, a suggestion, or type a name), then Next sets up its budget. */
 function addBudgetCategories() {
-  openCatSuggest({ type: 'expense', existing: true, onDone: (ids) => { const q = ids.filter((id) => id && !state.budgets[id]); if (q.length) openBudgetForm(q[0], { queue: q.slice(1), fresh: true }); } });
+  const have = new Set(groupsOf('expense').map((c) => c.name.toLowerCase()));
+  const sugg = catSuggestions('expense', null).filter(([n]) => !have.has(n.toLowerCase()));
+  const mine = groupsOf('expense').filter((g) => g.id !== FREE && !state.budgets[g.id]);
+  let pick = null; // 'x:<id>' = yours, 's<i>' = a suggestion
+  openPickerLayer('Add a spending category', `
+    <p class="muted small cs-lead">Pick one, or type your own. Next sets up its budget.</p>
+    <div class="cs-chips">
+      ${mine.length ? `<div class="cs-group">Yours, without a budget yet</div><div class="chips">${mine.map((g) => `<button type="button" class="chip" data-k="x:${g.id}">${esc(g.icon)} ${esc(g.name)}</button>`).join('')}</div>` : ''}
+      ${sugg.length ? `${mine.length ? '<div class="cs-group">Suggestions</div>' : ''}<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+    </div>
+    <div class="cs-own"><input class="input" id="cs-name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="Or type your own, e.g. Hobbies"></div>
+    <div class="pk-foot"><button type="button" class="btn" id="cs-next" disabled>Next</button></div>`, (pk, close) => {
+    const next = $('#cs-next', pk), input = $('#cs-name', pk);
+    const sync = () => { next.disabled = !pick && !input.value.trim(); };
+    pk.addEventListener('click', (e) => {
+      const chip = e.target.closest('.cs-chips [data-k]');
+      if (chip) {
+        pick = pick === chip.dataset.k ? null : chip.dataset.k;
+        $$('.cs-chips [data-k]', pk).forEach((c) => c.classList.toggle('on', c.dataset.k === pick));
+        if (pick) input.value = '';
+        return sync();
+      }
+      if (e.target.closest('#cs-next')) go();
+    });
+    input.addEventListener('input', () => { if (input.value.trim() && pick) { pick = null; $$('.cs-chips .chip.on', pk).forEach((c) => c.classList.remove('on')); } sync(); });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!next.disabled) go(); } });
+    const go = () => {
+      const typed = input.value.trim();
+      const id = typed ? addCategory(typed, null, 'expense') : pick.startsWith('x:') ? pick.slice(2) : addCategory(sugg[pick.slice(1)][0], sugg[pick.slice(1)][1], 'expense');
+      if (!id) return;
+      if (state.budgets[id]) { toast(`${catById(id).name} already has a budget`); return; }
+      save(); close(); render();
+      openBudgetForm(id, { fresh: true });
+    };
+  }, 'cs-pk');
 }
 /* Press and hold a category on Budgets: edit, subcategories, budget, delete. */
 function openCatActions(gid) {
@@ -2227,15 +2262,11 @@ function openBudgetForm(gid, opts = {}) {
     g.name = name; g.icon = iconValue(sh, 'b-icon');
     return true;
   };
-  openSheet(existing ? 'Edit budget' : opts.fresh ? `Set a budget for ${g.name}` : 'Set a budget', `<form id="b-form" autocomplete="off">
+  openSheet(existing ? 'Edit budget' : 'Set a budget', `<form id="b-form" autocomplete="off">
+    <div class="b-cat">${iconPicker('b-icon', g.icon)}<input class="input" id="b-name" maxlength="30" value="${esc(g.name)}" aria-label="Category name" required></div>
     <div class="b-segs">${seg([['weekly', 'Weekly'], ['monthly', 'Monthly']], b.period, 'b-period')}${seg([['fixed', 'Amount'], ['percent', '% of income']], b.mode, 'b-mode')}</div>
     <div class="field b-amount"><span id="b-val-label"></span>${calcHTML('b-value', b.value, { percent: b.mode === 'percent' })}</div>
     <div class="hint" id="b-preview"></div>
-    ${opts.fresh ? `<div class="hint">${esc(g.name)} is added ${fx('✨')} Give it a limit now, or tap <b>Not now</b> and its spending comes out of Free spend.</div>` : ''}
-    <div class="add-cat" style="margin-top:14px">
-      <div class="field"><span>Icon</span>${iconPicker('b-icon', g.icon)}</div>
-      <label class="field"><span>Category name</span><input class="input" id="b-name" maxlength="30" value="${esc(g.name)}" required></label>
-    </div>
     <div class="field" style="margin-top:14px"><span id="b-left-label"></span>${seg(LEFTOVER_MODES, b.leftover || 'ask', 'b-left')}</div>
     <div class="hint" id="b-left-hint"></div>
     <div class="field" style="margin-top:14px"><span>Subcategory brackets (optional)</span>
