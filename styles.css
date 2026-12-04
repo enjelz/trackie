@@ -1011,3 +1011,5 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .cs-pk .cs-group { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px 8px; }
 .cs-pk .cs-chips .chips + .cs-group { margin-top: 16px; }
 .rk-seg .segmented button { font-size: 11.5px; padding: 9px 1px; }
+.rec-list .rec-sum { padding: 12px 2px 0; font-weight: 700; }
+.rec-list .empty { padding: 16px 0; }
