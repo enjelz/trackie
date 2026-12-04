@@ -18,7 +18,9 @@ A soft, simple budget planner that you install on your phone. You can log spendi
 ## ✨ Features
 
 ### 🎨 Two themes
-- **Angel**: soft pink and lavender. **Orenz**: minimal black, gray and white. Both have light and dark modes.
+- **Angel**: soft and feminine, in four palettes: Blossom, Melon, Rose and Mocha.
+- **Orenz**: minimal and clean, in four palettes: Mono, Graphite, Midnight and Navy.
+- Every palette has light and dark modes.
 - The greeting changes through the day ("Afternoon slay, Angel ✨", "Stay sharp, Renz.").
 
 ### ⚡ Quick logging

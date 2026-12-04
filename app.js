@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.2.0';
+const APP_VERSION = '3.3.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -236,6 +236,7 @@ function normalize(s) {
       .map((t) => ({ ...t, amount: round2(t.amount) })),
   };
   if (!['angel', 'orenz'].includes(out.settings.skin)) out.settings.skin = 'angel';
+  if (!out.settings.palettes || typeof out.settings.palettes !== 'object') out.settings.palettes = {};
   for (const type of ['expense', 'income']) {
     if (!out.categories.some((c) => c.type === type)) out.categories.push(...d.categories.filter((c) => c.type === type));
   }
@@ -273,16 +274,47 @@ function isDark() {
   const t = state.settings.theme;
   return t === 'dark' || (t === 'system' && matchMedia('(prefers-color-scheme: dark)').matches);
 }
+/* Color palettes inside each theme. The first one is the theme's original look.
+   sw = preview swatches, bar = phone status-bar color [light, dark], chart = category colors. */
+const PALETTES = {
+  angel: [
+    { id: 'blossom', name: 'Blossom', note: 'Pink & lavender', sw: ['#f37aa8', '#d387e0', '#a98cf0'], bar: ['#fff7f9', '#1b1219'] },
+    { id: 'melon', name: 'Melon', note: 'Peachy coral', sw: ['#f8c2b7', '#f79f9f', '#e46f6f'], bar: ['#fff6f3', '#1d1414'],
+      chart: ['#e46f6f', '#f79f9f', '#b8665a', '#f8c2b7', '#ee8787', '#a8463f', '#f8b1ab', '#d98c7a'] },
+    { id: 'rose', name: 'Rose', note: 'Bold rose red', sw: ['#ffb3c1', '#ff4d6d', '#c9184a'], bar: ['#fff5f7', '#1c0f13'],
+      chart: ['#c9184a', '#ff758f', '#ff4d6d', '#ffb3c1', '#a4133c', '#ff8fa3', '#800f2f', '#e8607e'] },
+    { id: 'mocha', name: 'Mocha', note: 'Dusty rose & cocoa', sw: ['#f3d7d9', '#b27b6f', '#6b4638'], bar: ['#fbf4f3', '#1a1311'],
+      chart: ['#6b4638', '#d9a2a0', '#b27b6f', '#f3d7d9', '#8c5e51', '#c78f8a', '#4a3027', '#e8c0bc'] },
+  ],
+  orenz: [
+    { id: 'mono', name: 'Mono', note: 'Black & white', sw: ['#111111', '#6e6e6e', '#e6e6e6'], bar: ['#f4f4f4', '#0c0c0c'] },
+    { id: 'graphite', name: 'Graphite', note: 'Charcoal grays', sw: ['#111111', '#343434', '#575757'], bar: ['#efefef', '#111111'] },
+    { id: 'midnight', name: 'Midnight', note: 'Cool slate', sw: ['#000816', '#2e3540', '#444c57'], bar: ['#eceef2', '#000816'],
+      chart: ['#000816', '#2e3540', '#444c57', '#6b7583', '#18202a', '#8d96a3', '#b5bcc6'],
+      chartDark: ['#c9d0da', '#8d96a3', '#6b7583', '#444c57', '#a9b2be', '#2e3540', '#e8ebf0'] },
+    { id: 'navy', name: 'Navy', note: 'Deep blue & stone', sw: ['#0d1b2a', '#415a77', '#e0e1dd'], bar: ['#e3e4e0', '#0d1b2a'],
+      chart: ['#0d1b2a', '#415a77', '#778da9', '#1b263b', '#a9b8cb', '#2c3e57', '#c9d1dc'],
+      chartDark: ['#e0e1dd', '#778da9', '#415a77', '#a9b8cb', '#5a7393', '#c9d1dc', '#2c3e57'] },
+  ],
+};
+function palette(sk = skin()) {
+  const list = PALETTES[sk] || [];
+  return list.find((p) => p.id === state.settings.palettes?.[sk]) || list[0];
+}
 function applyTheme() {
   const root = document.documentElement;
   root.dataset.skin = skin();
+  const pal = palette();
+  if (pal && pal !== PALETTES[skin()][0]) root.dataset.palette = pal.id; else delete root.dataset.palette;
   const t = state.settings.theme;
   if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
-  const colors = { angel: ['#fff7f9', '#1b1219'], orenz: ['#f4f4f4', '#0c0c0c'] }[skin()];
-  $('meta[name="theme-color"]').setAttribute('content', isDark() ? colors[1] : colors[0]);
+  $('meta[name="theme-color"]').setAttribute('content', isDark() ? pal.bar[1] : pal.bar[0]);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyTheme(); if (!sheetOpen) render(); });
 function chartColor(id, index) {
+  const pal = palette();
+  const set = (isDark() && pal?.chartDark) || pal?.chart;
+  if (set) return set[index % set.length];
   if (skin() === 'orenz') { const g = isDark() ? GRAYS_DARK : GRAYS_LIGHT; return g[index % g.length]; }
   return (catById(id) || UNKNOWN_CAT).color;
 }
@@ -1241,6 +1273,7 @@ function viewMore() {
     <section class="card">
       <h2>Theme</h2>
       ${skinPicker(s.skin, 'set-skin')}
+      ${palettePicker()}
       <div class="setting" style="margin-top:6px"><span>Appearance</span><select class="input" id="s-theme">
         ${[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
     </section>
@@ -1295,12 +1328,22 @@ function viewMore() {
     <p class="muted small center">Budget Tracker v${APP_VERSION} · ${state.transactions.length} entries</p>`;
 }
 function skinPicker(current, action) {
+  // Each card previews the palette currently chosen for that theme.
+  const prev = (sk) => { const [a, b, c] = palette(sk).sw; const r = sk === 'orenz' ? 4 : 10;
+    return `<span class="sk-prev"><i style="background:linear-gradient(135deg,${a},${b});border-radius:${r}px"></i><i style="background:${sk === 'orenz' ? c : a}"></i><i style="background:${sk === 'orenz' ? b : c}"></i></span>`; };
   return `<div class="skin-pick">
     <button type="button" class="skin-card sk-angel ${current === 'angel' ? 'on' : ''}" data-action="${action}" data-skin="angel">
-      <span class="sk-prev"><i></i><i></i><i></i></span><b>Angel</b><small>Soft pink & lavender</small></button>
+      ${prev('angel')}<b>Angel</b><small>Soft & feminine · ${esc(palette('angel').name)}</small></button>
     <button type="button" class="skin-card sk-orenz ${current === 'orenz' ? 'on' : ''}" data-action="${action}" data-skin="orenz">
-      <span class="sk-prev"><i></i><i></i><i></i></span><b>Orenz</b><small>Minimal black & white</small></button>
+      ${prev('orenz')}<b>Orenz</b><small>Minimal & clean · ${esc(palette('orenz').name)}</small></button>
   </div>`;
+}
+function palettePicker() {
+  const sk = skin(), cur = palette().id;
+  return `<div class="field" style="margin:14px 0 4px"><span>${sk === 'orenz' ? 'Orenz' : 'Angel'} colors</span><div class="pal-pick">
+    ${PALETTES[sk].map((p) => `<button type="button" class="pal-card ${p.id === cur ? 'on' : ''}" data-action="set-palette" data-id="${p.id}">
+      <span class="pal-sw">${p.sw.map((c) => `<i style="background:${c}"></i>`).join('')}</span><b>${esc(p.name)}</b><small>${esc(p.note)}</small></button>`).join('')}
+  </div></div>`;
 }
 function currencyOptions(selected) {
   const list = CURRENCIES.some(([c]) => c === selected) ? CURRENCIES : [[selected, selected], ...CURRENCIES];
@@ -2340,6 +2383,10 @@ document.addEventListener('click', (e) => {
     case 'add-cat': openCatForm(null); break;
     case 'add-sub': openCatForm(null, { parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
+    case 'set-palette': {
+      state.settings.palettes = { ...(state.settings.palettes || {}), [skin()]: el.dataset.id };
+      save(); applyTheme(); render(); toast(`${palette().name} colors on`); break;
+    }
     case 'set-skin': state.settings.skin = el.dataset.skin; save(); applyTheme(); render(); toast(el.dataset.skin === 'orenz' ? 'Orenz theme on. Welcome, Renz.' : 'Angel theme on 🌸'); break;
     case 'force-update': forceUpdate(); break;
     case 'export-json': exportJSON(); break;
