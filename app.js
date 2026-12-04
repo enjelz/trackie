@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.19.1';
+const APP_VERSION = '3.19.2';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1167,12 +1167,25 @@ function bindDateNote(sh, p, { sticky = false } = {}) {
 function iconPicker(id, current) {
   return `<div class="icon-pick" id="${id}" data-value="${esc(current)}">
     <button type="button" class="ip-current" aria-label="Choose icon">${esc(current)}<small>Change</small></button>
-    <div class="ip-panel" hidden>
-      ${ICON_SETS.map(([name, list]) => `<div class="ip-group"><span>${name}</span><div class="ip-grid">${list.map((i) =>
-        `<button type="button" class="ip-opt ${i === current ? 'on' : ''}" data-i="${i}">${i}</button>`).join('')}</div></div>`).join('')}
-      <label class="ip-custom"><span>Or type/paste any emoji</span><input class="input" maxlength="8" data-ip-custom placeholder="🙂"></label>
-    </div>
   </div>`;
+}
+// The icon choices open in a layer above the form, so they're always on screen (even next to a calculator).
+function openIconLayer(picker) {
+  const cur = picker.dataset.value;
+  openPickerLayer('Choose an icon', `<div class="pk-list ip-layer">
+      ${ICON_SETS.map(([name, list]) => `<div class="ip-group"><span>${name}</span><div class="ip-grid">${list.map((i) =>
+        `<button type="button" class="ip-opt ${i === cur ? 'on' : ''}" data-i="${i}">${i}</button>`).join('')}</div></div>`).join('')}
+      <label class="ip-custom"><span>Or type/paste any emoji</span>
+        <span class="ip-own"><input class="input" maxlength="8" id="ip-own" placeholder="🙂"><button type="button" class="btn small-btn" id="ip-use">Use</button></span></label>
+    </div>`, (pk, close) => {
+    const pick = (v) => { setIconValue(picker, v); picker.dispatchEvent(new Event('change', { bubbles: true })); close(); };
+    $('.ip-opt.on', pk)?.scrollIntoView({ block: 'center' });
+    pk.addEventListener('click', (e) => {
+      const o = e.target.closest('.ip-opt'); if (o) return pick(o.dataset.i);
+      if (e.target.closest('#ip-use')) { const v = $('#ip-own', pk).value.trim(); if (v) pick(v); else toast('Type or paste an emoji'); }
+    });
+    $('#ip-own', pk).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); const v = e.target.value.trim(); if (v) pick(v); } });
+  });
 }
 const iconValue = (root, id) => $('#' + id, root)?.dataset.value || '🏷️';
 function setIconValue(picker, v) {
@@ -3429,9 +3442,7 @@ document.addEventListener('click', (e) => {
     const ck = e.target.closest('.ck');
     if (ck) { calcPress(ck.closest('.calc'), ck.dataset.k); return; }
     const ipc = e.target.closest('.ip-current');
-    if (ipc) { const panel = ipc.parentElement.querySelector('.ip-panel'); panel.hidden = !panel.hidden; return; }
-    const ipo = e.target.closest('.ip-opt');
-    if (ipo) { const p = ipo.closest('.icon-pick'); setIconValue(p, ipo.dataset.i); $('.ip-panel', p).hidden = true; return; }
+    if (ipc) { openIconLayer(ipc.closest('.icon-pick')); return; }
     const row = e.target.closest('[data-action="edit-tx"]');
     if (row) { const t = state.transactions.find((x) => x.id === row.dataset.id); if (t) openTxForm(t); }
     return;
@@ -3497,13 +3508,6 @@ document.addEventListener('click', (e) => {
           save(); render(); toast('All data deleted');
         });
       break;
-  }
-});
-
-document.addEventListener('input', (e) => {
-  if (e.target.matches?.('[data-ip-custom]')) {
-    const v = e.target.value.trim();
-    if (v) setIconValue(e.target.closest('.icon-pick'), v);
   }
 });
 document.addEventListener('change', (e) => {
