@@ -32,7 +32,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - The **logo changes color with your theme and palette**, always in that palette's own colors. In Orenz it is a dark tile with a light ring; in Angel the colors swap to a soft palette-colored tile with a dark ring. The splash screen and browser tab icon follow too.
 - **Pick your home-screen app icon**: one per palette. The install pop-up asks you to choose your look (theme + icon) first, and you can change the icon later in **More → App icon**.
 - A short splash screen plays each time you open the app (tap to skip), and the tabs slide in smoothly.
-- The greeting changes through the day, for example "Good morning, Angel" or "Stay sharp, Renz."
+- The greeting changes through the day, for example "Good morning, Angel" or "Stay sharp, Renz." Trackie asks your name when you first open it (and in **More → Preferences**). Leave it empty to be called Angel in the Angel theme or Renz in Orenz.
 
 ### ⚡ Quick logging
 - Tap the **+** button, or the **Expense, Income, Withdraw and Transfer** buttons on Home.
@@ -121,7 +121,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.9.0` → `3.9.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.10.0` → `3.10.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 

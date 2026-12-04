@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.9.0';
+const APP_VERSION = '3.10.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -287,7 +287,9 @@ const ui = {
 
 /* ---------- Theme ---------- */
 const skin = () => state.settings.skin;
-const userName = () => (skin() === 'orenz' ? 'Renz' : 'Angel');
+// The name in greetings: the one the user typed, else the theme's default (Angel or Renz).
+const defaultName = (sk = skin()) => (sk === 'orenz' ? 'Renz' : 'Angel');
+const userName = () => String(state.settings.name || '').trim() || defaultName();
 const fx = (angel, orenz = '') => (skin() === 'orenz' ? orenz : angel);
 function isDark() {
   const t = state.settings.theme;
@@ -1552,7 +1554,9 @@ function viewMore() {
           : 'The icon Trackie gets when you install it. Until you pick one, it matches your theme.'}</p>
         <div>${appIconPicker(appIconKey(), "set-app-icon")}</div>
         ${!isInstalled() && s.appIcon ? '<button class="btn secondary" data-action="icon-follow">Match my theme</button>' : ''}`)}
-      ${fold('prefs', 'Preferences', `${esc(s.currency)} · week starts ${weekName}`, `
+      ${fold('prefs', 'Preferences', `${esc(userName())} · ${esc(s.currency)} · week starts ${weekName}`, `
+        <div class="setting"><span>Your name<small>Used in greetings</small></span>
+          <button class="chip" data-action="set-name">${s.name ? esc(s.name) : `${defaultName()} (default)`}</button></div>
         <div class="setting"><span>Currency</span><select class="input" id="s-currency">${currencyOptions(s.currency)}</select></div>
         <div class="setting"><span>Week starts on</span><select class="input" id="s-week">
           ${[[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => `<option value="${v}" ${Number(s.weekStart) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
@@ -2620,12 +2624,27 @@ function importJSON(file) {
 }
 
 /* ----- Onboarding ----- */
+function setName(v) {
+  const n = String(v || '').replace(/\s+/g, ' ').trim().slice(0, 24);
+  if (n) state.settings.name = n; else delete state.settings.name;
+}
+async function askName() {
+  const v = await dialog({ icon: '👋', title: 'What should Trackie call you?', ok: 'Save',
+    message: "Leave it empty and Trackie calls you <b>Angel</b> in the Angel theme and <b>Renz</b> in Orenz.",
+    input: { text: true, placeholder: defaultName(), value: state.settings.name || '', maxlength: 24 } });
+  if (v === null) return;
+  setName(v); save(); render();
+  toast(state.settings.name ? `Hi, ${state.settings.name}!` : `Trackie will call you ${defaultName()}`);
+}
 function onboarding() {
   openSheet('Welcome to Trackie', `
     <p style="margin:-6px 0 4px;font-weight:800;color:var(--primary)">Your money, you Trackie.</p>
     <p class="muted" style="margin-top:0">Log spending in seconds, plan budgets, grow savings and keep track of who owes who.
       Everything stays on this phone and works offline.</p>
     <div class="field"><span>Pick your theme</span>${skinPicker(state.settings.skin, 'onb-skin')}</div>
+    <label class="field"><span>What should Trackie call you?</span>
+      <input class="input" id="o-name" type="text" autocomplete="given-name" autocapitalize="words" maxlength="24" placeholder="${defaultName()}" value="${esc(state.settings.name || '')}">
+      <small class="muted" id="o-name-hint">Optional. Leave it empty and Trackie calls you ${defaultName()}.</small></label>
     <label class="field"><span>Which currency do you use?</span><select class="input" id="o-currency">${currencyOptions(state.settings.currency)}</select></label>
     <div class="hint">Next: add your accounts (GCash, bank, cash…) in <b>Wallet</b>, then set budgets in <b>Budgets</b>.</div>
     <button class="btn" id="o-go">Let's go</button>`, (sh) => {
@@ -2633,9 +2652,12 @@ function onboarding() {
       const b = e.target.closest('[data-action="onb-skin"]'); if (!b) return;
       state.settings.skin = b.dataset.skin; applyTheme();
       $$('.skin-card', sh).forEach((x) => x.classList.toggle('on', x === b));
+      $('#o-name', sh).placeholder = defaultName();
+      $('#o-name-hint', sh).textContent = `Optional. Leave it empty and Trackie calls you ${defaultName()}.`;
     });
     $('#o-go', sh).addEventListener('click', () => {
       state.settings.currency = $('#o-currency', sh).value;
+      setName($('#o-name', sh).value);
       state.settings.onboarded = true;
       fmtCache = null; save(); closeSheet(); render();
     });
@@ -2697,7 +2719,8 @@ document.addEventListener('click', (e) => {
     }
     case 'set-app-icon': setAppIcon(el.dataset.icon); break;
     case 'icon-follow': delete state.settings.appIcon; save(); applyAppIcon(); render(); toast('The app icon matches your theme again'); break;
-    case 'set-skin': state.settings.skin = el.dataset.skin; save(); applyTheme(); render(); toast(el.dataset.skin === 'orenz' ? 'Orenz theme on. Welcome, Renz.' : 'Angel theme on 🌸'); break;
+    case 'set-skin': state.settings.skin = el.dataset.skin; save(); applyTheme(); render(); toast(el.dataset.skin === 'orenz' ? `Orenz theme on. Welcome, ${userName()}.` : 'Angel theme on 🌸'); break;
+    case 'set-name': askName(); break;
     case 'force-update': forceUpdate(); break;
     case 'export-json': exportJSON(); break;
     case 'export-csv': exportCSV(); break;
@@ -2706,9 +2729,9 @@ document.addEventListener('click', (e) => {
       confirmDelete('Delete all data?', 'Every entry, account, budget, goal, person and subscription in this app is erased. This <b>cannot be undone</b> — export a backup first if you might need it.', 'Delete everything')
         .then((ok) => {
           if (!ok) return;
-          const { currency, theme, weekStart, skin: sk } = state.settings;
+          const { currency, theme, weekStart, skin: sk, name } = state.settings;
           state = defaultState();
-          Object.assign(state.settings, { currency, theme, weekStart, skin: sk, onboarded: true });
+          Object.assign(state.settings, { currency, theme, weekStart, skin: sk, name, onboarded: true });
           save(); render(); toast('All data deleted');
         });
       break;
