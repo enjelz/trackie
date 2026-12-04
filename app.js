@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.6.0';
+const APP_VERSION = '3.6.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -2603,16 +2603,35 @@ if ('serviceWorker' in navigator && location.protocol !== 'file:') {
 const APP_FILES = ['./', './index.html', './styles.css', './app.js', './sw.js', './manifest.webmanifest'];
 const UPDATE_KEY = 'budget-tracker-update';
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// One update pop-up that changes its text and progress bar in place, so nothing flickers
+// between steps (the pop-in animation only plays when it first opens).
+let updClose = 0;
 function updateUI({ icon, title, text = '', pct = null, buttons = [] }) {
   const root = $('#dialog-root');
-  root.innerHTML = `<div class="dlg-back"><div class="dlg upd" role="alertdialog" aria-live="polite">
-    <div class="dlg-ic">${icon}</div><h3>${esc(title)}</h3>${text ? `<p>${text}</p>` : ''}
-    ${pct !== null ? `<div class="bar upd-bar"><i style="width:${pct}%"></i></div>` : ''}
-    ${buttons.length ? `<div class="dlg-btns">${buttons.map((b, i) => `<button type="button" class="btn ${b.secondary ? 'secondary' : ''}" data-u="${i}">${esc(b.label)}</button>`).join('')}</div>` : ''}
-  </div></div>`;
+  clearTimeout(updClose);
+  let box = $('.dlg.upd', root);
+  if (!box) {
+    root.innerHTML = `<div class="dlg-back"><div class="dlg upd" role="alertdialog" aria-live="polite">
+      <div class="dlg-ic"></div><h3></h3><p></p><div class="bar upd-bar"><i></i></div><div class="dlg-btns"></div></div></div>`;
+    box = $('.dlg.upd', root);
+  }
+  $('.dlg-ic', box).textContent = icon;
+  $('h3', box).textContent = title;
+  const p = $('p', box); p.innerHTML = text; p.hidden = !text;
+  const bar = $('.upd-bar', box); bar.hidden = pct === null;
+  if (pct !== null) $('i', bar).style.width = `${pct}%`;
+  const btns = $('.dlg-btns', box);
+  btns.innerHTML = buttons.map((b, i) => `<button type="button" class="btn ${b.secondary ? 'secondary' : ''}" data-u="${i}">${esc(b.label)}</button>`).join('');
+  btns.hidden = !buttons.length;
   return new Promise((resolve) => {
     if (!buttons.length) return resolve(-1);
-    $$('[data-u]', root).forEach((el) => { el.onclick = () => { root.innerHTML = ''; resolve(Number(el.dataset.u)); }; });
+    $$('[data-u]', btns).forEach((el) => {
+      el.onclick = () => {
+        // Close unless the next step opens straight away (then it just updates in place).
+        updClose = setTimeout(() => { root.innerHTML = ''; }, 0);
+        resolve(Number(el.dataset.u));
+      };
+    });
   });
 }
 async function latestVersion() {
@@ -2664,10 +2683,10 @@ async function installUpdate(target) {
     return;
   }
   localStorage.setItem(UPDATE_KEY, JSON.stringify({ from: APP_VERSION, to: target, manual: true, at: Date.now() }));
-  for (let s = 3; s > 0; s -= 1) {
-    updateUI({ icon: '🔄', title: 'Downloaded ✓', text: `Restarting the app in <b>${s}</b>…`, pct: 80 + (4 - s) * 5 });
-    await wait(1000);
-  }
+  step(92, 'Installing…');
+  await wait(450);
+  updateUI({ icon: '✅', title: 'Ready!', text: 'Restarting Trackie…', pct: 100 });
+  await wait(900); // long enough to read, then restart on its own
   location.reload();
 }
 // Runs at startup: after an update restart, say clearly whether it worked.
