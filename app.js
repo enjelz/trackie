@@ -963,7 +963,7 @@ function upcomingCard() {
   }).join('')}</ul>` : `<div class="empty">No bills due in the next 2 weeks.<br>
       <button class="link" data-action="add-rec">+ Add a recurring payment</button></div>`;
   return `<section class="card">
-    <div class="card-head"><h2>Upcoming payments</h2><button class="link" data-action="go-tab" data-tab="more">Manage</button></div>
+    <div class="card-head"><h2>Upcoming payments</h2><button class="link" data-action="manage-rec" data-kind="recs">Manage</button></div>
     ${body}</section>`;
 }
 
@@ -1161,6 +1161,7 @@ function viewBudgets() {
         <button class="chip" data-action="edit-budget" data-id="${g.id}">+ Budget</button></div>`;
       }).join('')}
     </section>` : ''}
+    ${recEntryCards()}
     <button class="card cat-entry" data-action="manage-cats">
       <span class="ic">${fx('🗂️', '▦')}</span>
       <span class="meta"><span class="t">Categories</span>
@@ -1252,20 +1253,30 @@ function viewDebts() {
   return section('owed') + section('debt');
 }
 
+// Budgets: compact entry cards for subscriptions and recurring payments.
+function recEntryCards() {
+  const { subs, recs, subMonthly, recMonthly } = recurringLists();
+  const next = (list) => list.find((r) => r.active);
+  const line = (list, empty) => {
+    const n = next(list);
+    return n ? `next: ${esc(n.name)} · ${esc(shortDate(n.nextDue))}` : empty;
+  };
+  return `
+    <button class="card cat-entry" data-action="manage-rec" data-kind="subs">
+      <span class="ic">${fx('📺', '▶')}</span>
+      <span class="meta"><span class="t">Subscriptions${subs.length ? ` · ${fmt(subMonthly)}/mo` : ''}</span>
+        <span class="s">${subs.length ? `${subs.length} · ${line(subs, 'all paused')}` : 'Netflix, Spotify, iCloud…'}</span></span>
+      <span class="link">${subs.length ? 'Manage' : '+ Add'}</span></button>
+    <button class="card cat-entry" data-action="manage-rec" data-kind="recs">
+      <span class="ic">${fx('🔁', '↻')}</span>
+      <span class="meta"><span class="t">Recurring & planned${recs.length && recMonthly ? ` · ${fmt(recMonthly)}/mo` : ''}</span>
+        <span class="s">${recs.length ? `${recs.length} · ${line(recs, 'all paused')}` : 'Rent, bills, salary, loan payments'}</span></span>
+      <span class="link">${recs.length ? 'Manage' : '+ Add'}</span></button>`;
+}
+
 /* ===================== MORE ===================== */
 function viewMore() {
   const s = state.settings;
-  const subs = state.recurring.filter((r) => r.isSub).sort((a, b) => (b.active - a.active) || a.nextDue.localeCompare(b.nextDue));
-  const recs = state.recurring.filter((r) => !r.isSub).sort((a, b) => (b.active - a.active) || a.nextDue.localeCompare(b.nextDue));
-  const subMonthly = sum(subs.filter((r) => r.active), (r) => r.amount * (PER_MONTH[r.freq] || 1));
-  const recRow = (r, del) => `<li><div class="tx">
-      <button class="ic" style="--c:${esc(catById(r.catId)?.color || '#c084fc')}" data-action="edit-rec" data-id="${r.id}">${esc(recIcon(r))}</button>
-      <button class="meta plain" data-action="edit-rec" data-id="${r.id}"><span class="t">${esc(r.name)} ${!r.active ? '<span class="tag">Paused</span>' : r.auto ? '<span class="tag">Auto</span>' : ''}</span>
-        <span class="s">${esc(FREQS[r.freq])} · next ${esc(shortDate(r.nextDue))}</span></button>
-      <span class="amt ${r.type === 'income' ? 'income' : ''}">${fmt(r.amount)}</span>
-      ${del ? `<button class="x-btn" data-action="del-rec" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>` : ''}
-    </div></li>`;
-
   return `
     <section class="card">
       <h2>Theme</h2>
@@ -1273,20 +1284,6 @@ function viewMore() {
       ${palettePicker()}
       <div class="setting" style="margin-top:6px"><span>Appearance</span><select class="input" id="s-theme">
         ${[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-    </section>
-
-    <section class="card" id="subscriptions">
-      <div class="card-head"><h2>📺 Subscriptions</h2>${subs.length ? `<span class="small muted">${fmt(subMonthly)}/mo · ${fmt(subMonthly * 12)}/yr</span>` : ''}</div>
-      ${subs.length ? `<ul class="tx-list">${subs.map((r) => recRow(r, true)).join('')}</ul>`
-        : '<div class="empty">Track Netflix, Spotify, iCloud and other subscriptions here. They show up on Home before each billing date.</div>'}
-      <button class="btn secondary" data-action="add-sub-rec">+ Add subscription</button>
-    </section>
-
-    <section class="card" id="recurring">
-      <div class="card-head"><h2>🔁 Recurring & planned payments</h2></div>
-      ${recs.length ? `<ul class="tx-list">${recs.map((r) => recRow(r, true)).join('')}</ul>`
-        : `<div class="empty">Add rent, bills, salary or loan payments. They show up on Home when due and count against your budgets.</div>`}
-      <button class="btn secondary" data-action="add-rec">+ Add recurring payment</button>
     </section>
 
     <section class="card">
@@ -2184,20 +2181,58 @@ function openRecForm(rec, opts = {}) {
       if (r.type === 'debt' && !debtById(data.debtId)) return toast('Add someone first');
       if (editing) Object.assign(rec, data); else state.recurring.push({ id: uid(), ...data });
       const n = processRecurring();
-      save(); closeSheet(); render();
+      save(); render(); if (opts.back) opts.back(); else closeSheet();
       toast(n ? `Saved · ${n} past due entr${n === 1 ? 'y' : 'ies'} logged` : 'Saved');
     });
     $('#r-skip', sh)?.addEventListener('click', () => {
       rec.nextDue = nextDate(rec, rec.nextDue);
-      save(); closeSheet(); render(); toast(`Skipped · next is ${shortDate(rec.nextDue)}`);
+      save(); render(); if (opts.back) opts.back(); else closeSheet(); toast(`Skipped · next is ${shortDate(rec.nextDue)}`);
     });
-    $('#r-del', sh)?.addEventListener('click', () => deleteRecurring(rec));
+    $('#r-del', sh)?.addEventListener('click', () => deleteRecurring(rec, opts.back));
   });
 }
-async function deleteRecurring(rec) {
+async function deleteRecurring(rec, back = null) {
   if (!await confirmDelete(`Delete ${rec.name}?`, `${rec.isSub ? 'The subscription' : 'It'} stops showing up and won't be logged anymore. Past entries stay in your history.`)) return;
   state.recurring = state.recurring.filter((x) => x.id !== rec.id);
-  save(); closeSheet(); render(); toast('Deleted');
+  save(); render(); if (back) back(); else closeSheet(); toast('Deleted');
+}
+
+/* Subscriptions / recurring list (opened from Budgets or Home). Edits return here. */
+function recurringLists() {
+  const order = (a, b) => (b.active - a.active) || a.nextDue.localeCompare(b.nextDue);
+  const subs = state.recurring.filter((r) => r.isSub).sort(order);
+  const recs = state.recurring.filter((r) => !r.isSub).sort(order);
+  const monthly = (list) => sum(list.filter((r) => r.active && r.type !== 'income'), (r) => r.amount * (PER_MONTH[r.freq] || 1));
+  return { subs, recs, subMonthly: monthly(subs), recMonthly: monthly(recs) };
+}
+function openRecManager(kind = 'subs') {
+  const { subs, recs, subMonthly } = recurringLists();
+  const isSub = kind === 'subs';
+  const list = isSub ? subs : recs;
+  const back = () => openRecManager(kind);
+  const row = (r) => `<li><div class="tx">
+      <button type="button" class="ic" style="--c:${esc(catById(r.catId)?.color || '#c084fc')}" data-rm="edit" data-id="${r.id}">${esc(recIcon(r))}</button>
+      <button type="button" class="meta plain" data-rm="edit" data-id="${r.id}"><span class="t">${esc(r.name)} ${!r.active ? '<span class="tag">Paused</span>' : r.auto ? '<span class="tag">Auto</span>' : ''}</span>
+        <span class="s">${esc(FREQS[r.freq])} · next ${esc(shortDate(r.nextDue))}</span></button>
+      <span class="amt ${r.type === 'income' ? 'income' : ''}">${fmt(r.amount)}</span>
+      <button type="button" class="x-btn" data-rm="del" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>
+    </div></li>`;
+  openSheet(isSub ? 'Subscriptions' : 'Recurring & planned', `
+    ${seg([['subs', `Subscriptions${subs.length ? ` (${subs.length})` : ''}`], ['recs', `Recurring${recs.length ? ` (${recs.length})` : ''}`]], kind, 'rm-kind')}
+    ${isSub && subs.length ? `<p class="hint" style="margin-top:-4px">${fmt(subMonthly)} a month · ${fmt(subMonthly * 12)} a year</p>` : ''}
+    ${list.length ? `<ul class="tx-list">${list.map(row).join('')}</ul>`
+      : `<div class="empty">${isSub ? 'Track Netflix, Spotify, iCloud and other subscriptions. They show up on Home before each billing date.'
+        : 'Add rent, bills, salary or loan payments. They show up on Home when due and count against your budgets.'}</div>`}
+    <button type="button" class="btn secondary" style="margin-top:10px" data-rm="add">+ Add ${isSub ? 'subscription' : 'recurring payment'}</button>`, (sh) => {
+    bindSeg($('#rm-kind', sh), (v) => openRecManager(v));
+    sh.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-rm]'); if (!b) return;
+      const r = recById(b.dataset.id);
+      if (b.dataset.rm === 'edit' && r) openRecForm(r, { back });
+      if (b.dataset.rm === 'del' && r) deleteRecurring(r, back);
+      if (b.dataset.rm === 'add') openRecForm(null, { sub: isSub, back });
+    });
+  });
 }
 function payRecurring(id) {
   const r = recById(id); if (!r || !recValid(r)) return;
@@ -2399,6 +2434,7 @@ document.addEventListener('click', (e) => {
     case 'rec-pay': payRecurring(id); break;
     case 'add-cat': openCatForm(null); break;
     case 'manage-cats': openCategoryManager(); break;
+    case 'manage-rec': openRecManager(el.dataset.kind || 'recs'); break;
     case 'add-sub': openCatForm(null, { parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
     case 'set-palette': {
