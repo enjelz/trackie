@@ -16,6 +16,6 @@
     { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "related_applications": [
-    { "platform": "webapp", "url": "https://enjelz.github.io/budget-tracker/manifest.webmanifest" }
+    { "platform": "webapp", "url": "https://enjelz.github.io/trackie/manifest.webmanifest" }
   ]
 }

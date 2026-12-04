@@ -1,7 +1,8 @@
 /* Service worker: makes the app load and work with no internet connection.
    On every release, set VERSION here and APP_VERSION in app.js to the same new value. */
-const VERSION = '3.8.1';
-const CACHE = 'budget-tracker-' + VERSION;
+const VERSION = '3.9.0';
+// 'trackie-' prefix: the old budget-tracker address shares this site's cache storage, so only touch our own caches.
+const CACHE = 'trackie-' + VERSION;
 const ASSETS = [
   './',
   './index.html',
@@ -22,7 +23,7 @@ self.addEventListener('install', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     caches.keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k.startsWith('trackie-') && k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
 });

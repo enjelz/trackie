@@ -8,7 +8,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 
 **It works offline, and your data stays on your phone.** There are no accounts, no ads and no tracking.
 
-**👉 Open the app: [enjelz.github.io/budget-tracker](https://enjelz.github.io/budget-tracker/)**
+**👉 Open the app: [enjelz.github.io/trackie](https://enjelz.github.io/trackie/)**
 
 <p align="center">
   <img src="docs/screenshots/splash.jpg" width="200" alt="Splash screen with the Trackie logo and tagline">
@@ -79,7 +79,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 Trackie works best installed as an app. When you open the link in a browser, it **offers to install itself**: first you pick your look (theme and app icon), then install in one tap in Chrome, or with short steps in other browsers. Chrome only allows the one-tap Install after you have used the page for a little while, so the button appears as soon as it does, even if you already tapped "Not now". If you open the link inside another app, such as Messenger, Facebook or Instagram, Trackie first asks **which browser to open it in**, because those built-in browsers can't install apps and keep your entries separately.
 
 **Android (Chrome)**
-1. Open **[enjelz.github.io/budget-tracker](https://enjelz.github.io/budget-tracker/)** in Chrome.
+1. Open **[enjelz.github.io/trackie](https://enjelz.github.io/trackie/)** in Chrome.
 2. Tap **Install**, or **⋮ → Add to Home screen → Install**.
 3. Open Trackie from your home screen. It works even in airplane mode.
 
@@ -121,8 +121,8 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.8.1` → `3.8.2`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.9.0` → `3.9.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 
-> The site address and the storage key still use the old name `budget-tracker`. Changing them would make existing installs lose their data, so they stay as they are.
+> Trackie used to live at `enjelz.github.io/budget-tracker`. That address now forwards here (from the small `enjelz/budget-tracker` repository). The storage key `budget-tracker-v1` keeps its old name so everyone's entries carry over.

@@ -16,6 +16,6 @@
     { "src": "../icons/app/orenz-graphite/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
   ],
   "related_applications": [
-    { "platform": "webapp", "url": "https://enjelz.github.io/budget-tracker/manifests/orenz-graphite.webmanifest" }
+    { "platform": "webapp", "url": "https://enjelz.github.io/trackie/manifests/orenz-graphite.webmanifest" }
   ]
 }
