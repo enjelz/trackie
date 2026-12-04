@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.3.1';
+const APP_VERSION = '3.3.2';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -577,7 +577,9 @@ function dialog({ icon = '❔', title, message = '', ok = 'OK', cancel = 'Cancel
         <div class="dlg-ic">${icon}</div>
         <h3>${esc(title)}</h3>
         ${message ? `<p>${message}</p>` : ''}
-        ${input ? `<input class="input money dlg-input" id="dlg-in" type="text" inputmode="decimal" autocomplete="off" placeholder="${esc(input.placeholder || '0.00')}" value="${esc(input.value || '')}">` : ''}
+        ${input ? (input.text
+          ? `<input class="input dlg-input" id="dlg-in" type="text" autocomplete="off" autocapitalize="words" maxlength="${input.maxlength || 40}" placeholder="${esc(input.placeholder || '')}" value="${esc(input.value || '')}">`
+          : `<input class="input money dlg-input" id="dlg-in" type="text" inputmode="decimal" autocomplete="off" placeholder="${esc(input.placeholder || '0.00')}" value="${esc(input.value || '')}">`) : ''}
         <div class="dlg-btns">
           ${cancel ? `<button type="button" class="btn secondary" data-r="0">${esc(cancel)}</button>` : ''}
           <button type="button" class="btn ${danger ? 'btn-danger' : ''}" data-r="1">${esc(ok)}</button>
@@ -2031,7 +2033,7 @@ function openDebtDetail(id) {
       if (a === 'add') openDebtItemForm(d, null);
       if (a === 'edit-item') openDebtItemForm(d, d.items.find((i) => i.id === x.dataset.item));
       if (a === 'rename') {
-        const v = await dialog({ icon: '✏️', title: 'Edit name', ok: 'Save', input: { value: d.person, placeholder: 'Name' } });
+        const v = await dialog({ icon: '✏️', title: 'Edit name', ok: 'Save', input: { text: true, value: d.person, placeholder: 'Name' } });
         if (v && v.trim()) { d.person = v.trim(); save(); render(); openDebtDetail(d.id); }
       }
       if (a === 'del') {
