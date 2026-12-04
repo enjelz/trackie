@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.11.0';
+const APP_VERSION = '3.12.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -24,19 +24,29 @@ const ACCOUNT_TYPES = {
 const FREQS = { weekly: 'Weekly', biweekly: 'Every 2 weeks', monthly: 'Monthly', quarterly: 'Every 3 months', yearly: 'Yearly' };
 const PER_MONTH = { weekly: 52 / 12, biweekly: 26 / 12, monthly: 1, quarterly: 1 / 3, yearly: 1 / 12 };
 
-const DEFAULT_EXPENSE = [
-  ['Food', '🍽️', [['Groceries', '🛒'], ['Dining out', '🍜'], ['Coffee & snacks', '🧋']]],
-  ['Transport', '🚗', [['Commute', '🚌'], ['Fuel', '⛽'], ['Ride-hailing', '🚕']]],
-  ['Bills & Utilities', '💡', [['Electricity', '⚡'], ['Water', '💧'], ['Internet & phone', '📶']]],
-  ['Home', '🏡', [['Rent', '🔑'], ['Household', '🧺']]],
-  ['Shopping', '🛍️', [['Clothes', '👗'], ['Beauty & self-care', '💅']]],
-  ['Health', '🩺', [['Medicine', '💊'], ['Check-ups', '🏥']]],
-  ['Fun', '🎀', [['Subscriptions', '📺'], ['Hobbies', '🎨'], ['Going out', '🎉']]],
-  ['Education', '📚', []],
-  ['Gifts & giving', '🎁', []],
+/* Category suggestions. New users start with only 🎈 Free spend; these are offered when they add
+   categories (and, per category, subcategories). Nothing here is created unless the user picks it. */
+const EXPENSE_SUGGESTIONS = [
+  ['Food', '🍽️', [['Groceries', '🛒'], ['Dining out', '🍜'], ['Coffee & snacks', '🧋'], ['Food delivery', '🛵']]],
+  ['Transport', '🚗', [['Commute', '🚌'], ['Fuel', '⛽'], ['Ride-hailing', '🚕'], ['Parking & tolls', '🅿️']]],
+  ['Bills & Utilities', '💡', [['Electricity', '⚡'], ['Water', '💧'], ['Internet & phone', '📶'], ['Load', '📱']]],
+  ['Home', '🏡', [['Rent', '🔑'], ['Household', '🧺'], ['Repairs', '🔧']]],
+  ['Shopping', '🛍️', [['Clothes', '👗'], ['Gadgets', '🎧'], ['Online shopping', '📦']]],
+  ['Personal care', '💅', [['Skincare', '🧴'], ['Haircut', '💇'], ['Makeup', '💄']]],
+  ['Health', '🩺', [['Medicine', '💊'], ['Check-ups', '🏥'], ['Gym', '🏋️']]],
+  ['Fun', '🎀', [['Hobbies', '🎨'], ['Going out', '🎉'], ['Movies & concerts', '🎬'], ['Games', '🎮']]],
+  ['Subscriptions', '📺', [['Streaming', '🎬'], ['Music', '🎧'], ['Apps & cloud', '☁️']]],
+  ['Education', '📚', [['Tuition', '🎓'], ['Books & supplies', '📖'], ['Courses', '💻']]],
+  ['Family', '👨‍👩‍👧', [['Allowance', '💵'], ['Kids', '🧸'], ['Parents', '🏠']]],
+  ['Pets', '🐾', [['Pet food', '🦴'], ['Vet', '🩺'], ['Grooming', '🛁']]],
+  ['Travel', '✈️', [['Flights', '🛫'], ['Hotels', '🏨'], ['Tours', '🗺️']]],
+  ['Gifts & giving', '🎁', [['Birthdays', '🎂'], ['Donations', '💗']]],
+  ['Debt payments', '💳', [['Credit card', '💳'], ['Loans', '🏦']]],
+  ['Insurance', '🛡️', []],
   ['Other', '📦', []],
 ];
-const DEFAULT_INCOME = [['Salary', '💼'], ['Side hustle', '💻'], ['Gifts received', '💝'], ['Other income', '💰']];
+const INCOME_SUGGESTIONS = [['Salary', '💼', []], ['Side hustle', '💻', []], ['Freelance', '🧑‍💻', []], ['Business', '🏪', []],
+  ['Allowance', '🎒', []], ['Gifts received', '💝', []], ['Interest', '📈', []], ['Refunds', '↩️', []], ['Other income', '💰', []]];
 
 const ICON_SETS = [
   ['Money', ['💰', '💵', '💳', '🏦', '👛', '💸', '🪙', '🧾', '📈', '🐷', '💎', '🏧']],
@@ -180,18 +190,8 @@ function compact(n) {
 }
 
 /* ---------- State ---------- */
-function defaultCategories() {
-  const cats = [];
-  DEFAULT_EXPENSE.forEach(([name, icon, subs], i) => {
-    const id = 'g' + (i + 1), color = PALETTE[i % PALETTE.length];
-    cats.push({ id, name, icon, color, type: 'expense', parentId: null });
-    subs.forEach(([n, ic], j) => cats.push({ id: `${id}s${j + 1}`, name: n, icon: ic, color, type: 'expense', parentId: id }));
-  });
-  cats.push(freeCategory());
-  DEFAULT_INCOME.forEach(([name, icon], i) =>
-    cats.push({ id: 'i' + (i + 1), name, icon, color: PALETTE[(i + 3) % PALETTE.length], type: 'income', parentId: null }));
-  return cats;
-}
+// Everyone has their own categories, so a new Trackie starts with only the built-in Free spend.
+function defaultCategories() { return [freeCategory()]; }
 // Built-in "Free spend": the money left after every budget is covered, to spend on anything.
 const FREE = 'free';
 const freeCategory = () => ({ id: FREE, name: 'Free spend', icon: '🎈', color: '#f472b6', type: 'expense', parentId: null, builtIn: true });
@@ -260,9 +260,6 @@ function normalize(s) {
   };
   if (!['angel', 'orenz'].includes(out.settings.skin)) out.settings.skin = 'angel';
   if (!out.settings.palettes || typeof out.settings.palettes !== 'object') out.settings.palettes = {};
-  for (const type of ['expense', 'income']) {
-    if (!out.categories.some((c) => c.type === type)) out.categories.push(...d.categories.filter((c) => c.type === type));
-  }
   if (!out.categories.some((c) => c.id === FREE)) out.categories.push(freeCategory());
   else { const f = out.categories.find((c) => c.id === FREE); Object.assign(f, { type: 'expense', parentId: null, builtIn: true }); }
   delete out.budgets[FREE]; // Free spend is worked out, never a set limit
@@ -1149,10 +1146,26 @@ function accountOptions(selected, { none } = {}) {
     state.accounts.filter((a) => !a.archived || a.id === selected)
       .map((a) => `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('');
 }
-function catOptions(type, selected) {
+function catOptions(type, selected, addNew = false) {
   return groupsOf(type).map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>` +
-    childrenOf(g.id).map((s) => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>    ${esc(s.icon)} ${esc(s.name)}</option>`).join('')).join('');
+    childrenOf(g.id).map((s) => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>    ${esc(s.icon)} ${esc(s.name)}</option>`).join('')).join('')
+    + (addNew ? `<option value="__new:${type}">＋ New category…</option>` : '');
 }
+// Picking "＋ New category…" in a category dropdown opens the add panel, then selects the new category.
+document.addEventListener('change', (e) => {
+  const sel = e.target;
+  if (!(sel instanceof HTMLSelectElement)) return;
+  if (!String(sel.value).startsWith('__new:')) { sel.dataset.last = sel.value; return; }
+  e.stopImmediatePropagation();
+  const type = sel.value.slice(6);
+  sel.value = sel.dataset.last || sel.options[0]?.value || '';
+  openCatSuggest({ type, multi: false, onDone: ([id]) => {
+    if (!id) return;
+    sel.innerHTML = catOptions(type, id, true);
+    sel.value = id; sel.dataset.last = id;
+    fire(sel);
+  } });
+}, true);
 
 /* ---------- Render ---------- */
 function greeting() {
@@ -1515,7 +1528,10 @@ function viewBudgets() {
     ${freeCard()}
     ${usesPct ? `<button class="note-card" data-action="income-basis">💡 Percentage budgets use ${basis.source === 'expected'
       ? `your expected monthly income of <b>${fmt(basis.amount)}</b>` : `income logged this month: <b>${fmt(basis.amount)}</b>`}. <span class="link">Change</span></button>` : ''}
-    ${ids.length ? stats.map(card).join('') : `<div class="card empty">No budgets yet ${fx('💗')}<br>Pick a category below to give it a weekly or monthly limit.</div>`}
+    ${ids.length ? stats.map(card).join('') : unbudgeted.length ? `<div class="card empty">No budgets yet ${fx('💗')}<br>Pick a category below to give it a weekly or monthly limit.</div>`
+      : `<section class="card empty">
+        <b>Make your own categories ${fx('💗')}</b><br>Add the things you spend on, like Food or Rent, then give each one a budget. Whatever you don't budget stays in 🎈 Free spend.
+        <button class="btn" style="margin-top:12px" data-action="add-cat">+ Add categories</button></section>`}
     ${unbudgeted.length ? `<section class="card">
       <h2>Not budgeted yet</h2>
       <p class="muted small" style="margin-top:-4px">Spending in these comes out of 🎈 Free spend.</p>
@@ -1525,7 +1541,8 @@ function viewBudgets() {
         <span class="n">${esc(g.name)}${sp ? ` <span class="muted small">· ${fmt(sp)} this month</span>` : ''}</span>
         <button class="chip" data-action="edit-budget" data-id="${g.id}">+ Budget</button></div>`;
       }).join('')}
-    </section>` : ''}
+      <button class="link" style="margin-top:10px" data-action="add-cat">+ Add more categories</button>
+    </section>` : ids.length ? `<button class="btn secondary cats-btn" data-action="add-cat">+ Add categories</button>` : ''}
     ${recEntryCards()}
     <button class="btn secondary cats-btn" data-action="manage-cats">Manage categories</button>
     <p class="muted small center">Each budget starts fresh every period. Leftovers wait for your choice: roll them over, send them to Free spend, or save them.</p>`;
@@ -1849,10 +1866,12 @@ function openTxForm(tx, opts = {}) {
         ${recent.length && !editing ? `<div class="field"><span>Recent</span><div class="chips">${recent.map((id) => {
           const c = catById(id); return `<button type="button" class="chip" data-cat="${id}">${esc(c.icon)} ${esc(c.name)}</button>`; }).join('')}</div></div>` : ''}
         <div class="field"><span>Category</span><div class="chips">${groups.map((c) =>
-          `<button type="button" class="chip ${c.id === g ? 'on' : ''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div></div>
-        ${subs.length ? `<div class="field sub-field"><span>${esc(catById(g).name)} · subcategory</span><div class="chips">
-          <button type="button" class="chip ${st.catId === g ? 'on' : ''}" data-cat="${g}">General</button>
-          ${subs.map((c) => `<button type="button" class="chip ${c.id === st.catId ? 'on' : ''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}</div></div>` : ''}`;
+          `<button type="button" class="chip ${c.id === g ? 'on' : ''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}
+          <button type="button" class="chip dashed" data-newcat>+ New category</button></div></div>
+        ${g && st.type === 'expense' ? `<div class="field sub-field"><span>${esc(catById(g).name)} · subcategory</span><div class="chips">
+          ${subs.length ? `<button type="button" class="chip ${st.catId === g ? 'on' : ''}" data-cat="${g}">General</button>` : ''}
+          ${subs.map((c) => `<button type="button" class="chip ${c.id === st.catId ? 'on' : ''}" data-cat="${c.id}">${esc(c.icon)} ${esc(c.name)}</button>`).join('')}
+          <button type="button" class="chip dashed" data-newsub>+ Sub</button></div></div>` : ''}`;
     };
     const drawAccounts = () => {
       const all = state.accounts.filter((a) => !a.archived || a.id === st.accountId || a.id === st.toAccountId);
@@ -1886,6 +1905,8 @@ function openTxForm(tx, opts = {}) {
     bindSeg($('#q-type', sh), (v) => { st.type = v; draw(); });
     sh.addEventListener('click', (e) => {
       const c = e.target.closest('[data-cat]'); if (c) { st.catId = c.dataset.cat; drawCats(); return; }
+      if (e.target.closest('[data-newcat]')) return openCatSuggest({ type: st.type, multi: false, onDone: ([id]) => { if (id) st.catId = id; drawCats(); } });
+      if (e.target.closest('[data-newsub]')) return openCatSuggest({ parentId: groupId(st.catId), multi: false, onDone: ([id]) => { if (id) st.catId = id; drawCats(); } });
       const a = e.target.closest('[data-acc]'); if (a) { st.accountId = a.dataset.acc; drawAccounts(); return; }
       const to = e.target.closest('[data-to]'); if (to) { st.toAccountId = to.dataset.to; drawAccounts(); return; }
       if (e.target.closest('[data-addacc]')) { openAccountForm(null, { after: () => openTxForm(null, { type: st.type }) }); }
@@ -2007,8 +2028,9 @@ function openBudgetForm(gid) {
     <div class="field" style="margin-top:14px"><span>Subcategory brackets (optional)</span>
       <div class="hint" style="margin:0 0 6px">Split this budget into smaller limits — an amount or a % of this budget.</div>
       <div id="b-subs">${subsHtml() || '<div class="muted small">No subcategories yet.</div>'}</div>
+      <div class="chips" id="b-subsugg" style="margin:8px 0 4px"></div>
       <div class="add-inline">${iconPicker('b-newsub-icon', '🏷️')}
-        <input class="input" id="b-newsub" maxlength="30" placeholder="New subcategory, e.g. Dining out">
+        <input class="input" id="b-newsub" maxlength="30" placeholder="Your own subcategory">
         <button type="button" class="chip" id="b-addsub">Add</button></div>
       <div class="hint" id="b-subtotal"></div>
     </div>
@@ -2063,16 +2085,29 @@ function openBudgetForm(gid) {
     sh.addEventListener('click', async (e) => {
       if (e.target.closest('#b-income')) { if (await askExpectedIncome()) preview(); }
     });
+    // Suggested subcategories for this category: one tap adds it.
+    const drawSugg = () => {
+      const have = new Set(childrenOf(gid).map((c) => c.name.toLowerCase()));
+      const list = catSuggestions('expense', g).filter(([n]) => !have.has(n.toLowerCase()));
+      $('#b-subsugg', sh).innerHTML = list.length ? `<span class="muted small" style="width:100%">Suggestions:</span>${list.map(([n, ic]) =>
+        `<button type="button" class="chip" data-subsugg="${esc(n)}" data-ic="${ic}">+ ${ic} ${esc(n)}</button>`).join('')}` : '';
+    };
+    const addSub = (name, icon) => {
+      if (childrenOf(gid).some((c) => c.name.toLowerCase() === name.toLowerCase())) return toast('That subcategory already exists');
+      readSubs();
+      addCategory(name, icon, 'expense', gid);
+      save();
+      $('#b-subs', sh).innerHTML = subsHtml();
+      drawSugg(); preview();
+    };
+    drawSugg();
+    sh.addEventListener('click', (e) => { const s = e.target.closest('[data-subsugg]'); if (s) addSub(s.dataset.subsugg, s.dataset.ic); });
     $('#b-addsub', sh).addEventListener('click', () => {
       const name = $('#b-newsub', sh).value.trim();
       if (!name) return toast('Type a subcategory name');
-      if (childrenOf(gid).some((c) => c.name.toLowerCase() === name.toLowerCase())) return toast('That subcategory already exists');
-      readSubs();
-      state.categories.push({ id: uid(), name, icon: iconValue(sh, 'b-newsub-icon'), color: g.color, type: 'expense', parentId: gid });
-      save();
-      $('#b-subs', sh).innerHTML = subsHtml();
+      const ic = iconValue(sh, 'b-newsub-icon');
+      addSub(name, ic === '🏷️' ? guessIcon(name) : ic);
       $('#b-newsub', sh).value = '';
-      preview();
     });
     $('#b-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
@@ -2612,7 +2647,7 @@ function openRecForm(rec, opts = {}) {
       $('#r-debt-wrap', sh).hidden = t !== 'debt';
       if (t === 'expense' || t === 'income') {
         if (!catById(r.catId) || catById(r.catId).type !== t) r.catId = groupsOf(t)[0]?.id;
-        $('#r-cat', sh).innerHTML = catOptions(t, r.catId);
+        $('#r-cat', sh).innerHTML = catOptions(t, r.catId, true);
       }
       const owedDebt = t === 'debt' && debtById($('#r-debt', sh).value)?.kind === 'owed';
       $('#r-acc-label', sh).textContent = t === 'income' || owedDebt ? 'Received in' : 'Paid from';
@@ -2728,16 +2763,94 @@ function openCategoryManager(type = 'expense') {
     ${seg([['expense', 'Expense'], ['income', 'Income']], type, 'cm-type')}
     <p class="hint" style="margin-top:-4px">Tap a name to rename it, change its icon or delete it.${type === 'expense' ? ' Subcategories become budget brackets.' : ''}</p>
     <div id="cm-list">${list()}</div>
-    <button type="button" class="btn secondary" style="margin-top:14px" data-cm="add">+ Add ${type} category</button>`, (sh) => {
+    ${type === 'income' && !groupsOf('income').length ? '<div class="empty small">No income categories yet. Add the kinds of money you receive.</div>' : ''}
+    <button type="button" class="btn secondary" style="margin-top:14px" data-cm="add">+ Add ${type} categories</button>`, (sh) => {
     bindSeg($('#cm-type', sh), (v) => { type = v; openCategoryManager(v); });
     sh.addEventListener('click', (e) => {
       const b = e.target.closest('[data-cm]'); if (!b) return;
       const c = catById(b.dataset.id);
       if (b.dataset.cm === 'edit' && c) openCatForm(c, { back });
-      if (b.dataset.cm === 'sub' && c) openCatForm(null, { parentId: c.id, back });
-      if (b.dataset.cm === 'add') openCatForm(null, { type, back });
+      if (b.dataset.cm === 'sub' && c) openCatSuggest({ parentId: c.id, onDone: back });
+      if (b.dataset.cm === 'add') openCatSuggest({ type, onDone: back });
     });
   });
+}
+
+/* ----- Adding categories: pick from suggestions, or type your own ----- */
+function catSuggestions(type, parent) {
+  if (parent) {
+    const hit = EXPENSE_SUGGESTIONS.find(([n]) => n.toLowerCase() === parent.name.toLowerCase());
+    return (hit ? hit[2] : []).map(([n, ic]) => [n, ic]);
+  }
+  return (type === 'income' ? INCOME_SUGGESTIONS : EXPENSE_SUGGESTIONS).map(([n, ic]) => [n, ic]);
+}
+function guessIcon(name) {
+  const n = name.toLowerCase().trim();
+  const all = [...EXPENSE_SUGGESTIONS, ...INCOME_SUGGESTIONS].flatMap(([gn, gi, subs]) => [[gn, gi], ...subs]).map(([x, i]) => [x.toLowerCase(), i]);
+  const exact = all.find(([x]) => x === n);
+  if (exact) return exact[1];
+  // Close enough: "Coffee" → Coffee & snacks, "Netflix" stays a tag.
+  const near = n.length >= 3 && all.find(([x]) => x.split(/[^a-z]+/).some((w) => w && (w.startsWith(n) || n.startsWith(w) && w.length >= 4)));
+  return near ? near[1] : '🏷️';
+}
+// Creates a category (or a subcategory of parentId) unless one with that name exists; returns its id.
+function addCategory(name, icon, type, parentId = null) {
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!name) return null;
+  const parent = parentId ? catById(parentId) : null;
+  const siblings = parent ? childrenOf(parent.id) : groupsOf(type);
+  const dup = siblings.find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (dup) return dup.id;
+  const c = parent ? { id: uid(), name, icon: icon || guessIcon(name), color: parent.color, type: parent.type, parentId: parent.id }
+    : { id: uid(), name, icon: icon || guessIcon(name), type, parentId: null, color: PALETTE[state.categories.filter((x) => !x.parentId).length % PALETTE.length] };
+  state.categories.push(c);
+  return c.id;
+}
+/* The add panel (it opens above any sheet). multi: tap several suggestions, then "Add".
+   single: one tap adds and closes (used inside Quick add). onDone(ids) runs after adding. */
+function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDone = null } = {}) {
+  const parent = parentId ? catById(parentId) : null;
+  const t = parent ? parent.type : type;
+  const have = new Set((parent ? childrenOf(parent.id) : groupsOf(t)).map((c) => c.name.toLowerCase()));
+  const sugg = catSuggestions(t, parent).filter(([n]) => !have.has(n.toLowerCase()));
+  const title = parent ? `Subcategories for ${parent.name}` : `Add ${t === 'income' ? 'income' : 'spending'} categories`;
+  const picked = new Set();
+  openPickerLayer(title, `
+    <p class="muted small cs-lead">${sugg.length ? (multi ? 'Tap the ones you use' : 'Tap one to add it') : 'No suggestions here'}${sugg.length ? ', or type your own.' : '. Type your own.'}</p>
+    ${sugg.length ? `<div class="chips cs-chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-s="${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+    <div class="cs-own"><input class="input" id="cs-name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="${parent ? 'Your own, e.g. Snacks' : t === 'income' ? 'Your own, e.g. Tips' : 'Your own, e.g. Hobbies'}">
+      <button type="button" class="btn small-btn" id="cs-own">Add</button></div>
+    ${multi && sugg.length ? '<div class="pk-foot"><button type="button" class="btn" id="cs-done" disabled>Add selected</button></div>' : ''}`, (pk, close) => {
+    const finish = (ids) => { save(); close(); render(); if (onDone) onDone(ids); };
+    const doneBtn = $('#cs-done', pk);
+    pk.addEventListener('click', (e) => {
+      const chip = e.target.closest('[data-s]');
+      if (chip) {
+        const [n, ic] = sugg[chip.dataset.s];
+        if (!multi) { const id = addCategory(n, ic, t, parentId); toast(`${n} added`); return finish([id]); }
+        if (picked.has(chip.dataset.s)) picked.delete(chip.dataset.s); else picked.add(chip.dataset.s);
+        chip.classList.toggle('on', picked.has(chip.dataset.s));
+        doneBtn.disabled = !picked.size;
+        doneBtn.textContent = picked.size ? `Add ${picked.size} ${parent ? 'subcategor' + (picked.size === 1 ? 'y' : 'ies') : 'categor' + (picked.size === 1 ? 'y' : 'ies')}` : 'Add selected';
+        return;
+      }
+      if (e.target.closest('#cs-done')) {
+        const ids = [...picked].map((i) => addCategory(sugg[i][0], sugg[i][1], t, parentId));
+        toast(`${ids.length} added ${fx('✨')}`);
+        return finish(ids);
+      }
+      if (e.target.closest('#cs-own')) addOwn();
+    });
+    const addOwn = () => {
+      const name = $('#cs-name', pk).value.trim();
+      if (!name) return toast('Type a name first');
+      const id = addCategory(name, null, t, parentId);
+      const ids = [id, ...[...picked].map((i) => addCategory(sugg[i][0], sugg[i][1], t, parentId))];
+      toast(ids.length > 1 ? `${ids.length} added ${fx('✨')}` : `${catById(id).name} added`);
+      finish(ids);
+    };
+    $('#cs-name', pk).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } });
+  }, 'cs-pk');
 }
 function openCatForm(cat, opts = {}) {
   const editing = !!cat;
@@ -2857,7 +2970,7 @@ function onboarding() {
       <input class="input" id="o-name" type="text" autocomplete="given-name" autocapitalize="words" maxlength="24" placeholder="${defaultName()}" value="${esc(state.settings.name || '')}">
       <small class="muted" id="o-name-hint">Optional. Leave it empty and Trackie calls you ${defaultName()}.</small></label>
     <label class="field"><span>Which currency do you use?</span><select class="input" id="o-currency">${currencyOptions(state.settings.currency)}</select></label>
-    <div class="hint">Next: add your accounts (GCash, bank, cash…) in <b>Wallet</b>, then set budgets in <b>Budgets</b>.</div>
+    <div class="hint">Next: add your accounts (GCash, bank, cash…) in <b>Wallet</b>, then make your own categories and budgets in <b>Budgets</b>. Trackie starts with just 🎈 Free spend.</div>
     <button class="btn" id="o-go">Let's go</button>`, (sh) => {
     sh.addEventListener('click', (e) => {
       const b = e.target.closest('[data-action="onb-skin"]'); if (!b) return;
@@ -2921,10 +3034,10 @@ document.addEventListener('click', (e) => {
     case 'edit-rec': { const r = recById(id); if (r) openRecForm(r); break; }
     case 'del-rec': { const r = recById(id); if (r) deleteRecurring(r); break; }
     case 'rec-pay': payRecurring(id); break;
-    case 'add-cat': openCatForm(null); break;
+    case 'add-cat': openCatSuggest({ type: el.dataset.type || 'expense' }); break;
     case 'manage-cats': openCategoryManager(); break;
     case 'manage-rec': openRecManager(el.dataset.kind || 'recs'); break;
-    case 'add-sub': openCatForm(null, { parentId: id }); break;
+    case 'add-sub': openCatSuggest({ parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
     case 'set-palette': {
       state.settings.palettes = { ...(state.settings.palettes || {}), [skin()]: el.dataset.id };

@@ -918,3 +918,10 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .dlg-app-ic { display: block; width: 58px; height: 58px; border-radius: 15px; overflow: hidden; }
 .dlg .dlg-ic:has(.dlg-app-ic) { background: none; border-radius: 15px; }
 .dlg .is-steps .chip { margin-left: 4px; }
+
+/* Add-category panel */
+.cs-pk .cs-lead { margin: -4px 4px 10px; }
+.cs-pk .cs-chips { max-height: 42dvh; overflow-y: auto; padding: 2px; }
+.cs-pk .cs-own { display: flex; gap: 8px; align-items: center; margin-top: 12px; }
+.cs-pk .cs-own .input { flex: 1; min-width: 0; }
+.cs-pk .pk-foot .btn { width: 100%; }

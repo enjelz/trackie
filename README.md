@@ -51,6 +51,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - **A fresh start every period**: each budget resets to its normal amount on its own when a new week or month begins.
 - **Leftovers**: when a period ends with money left, Trackie asks what to do with it: **roll it over** on top of the next period's budget, send it to **Free spend**, or put it into savings or another budget. You can set a budget to always roll over, or always go to Free spend, so it happens on its own.
 - **🎈 Free spend**: a built-in budget for the money you haven't budgeted, to spend on anything. It's your income for the month (or your expected income), minus everything you've budgeted and saved, plus any leftovers you send to it. Spending in the Free spend category, or in categories without a budget, comes out of it. If a budget goes over, for example Food ₱500 past its limit, the ₱500 still counts as Food spending, Food shows as over budget, and Free spend goes down by ₱500.
+- **Your own categories**: Trackie starts with only 🎈 Free spend, because everyone spends differently. Add categories from a list of suggestions (Food, Rent, Pets, Travel…) or type your own, and do the same for subcategories, with suggestions that fit each category (Groceries and Dining out for Food, for example). You can add one right from **Quick add** with **+ New category** or **+ Sub**.
 - The Budgets tab is also where you manage **subscriptions and recurring payments**, and a single **Manage categories** button opens your categories.
 
 ### 🐷 Savings goals
@@ -69,7 +70,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 ### 🎀 Everything else
 - Charts of spending by category and of the last 6 months.
 - Search and filter your activity by type, category, account and month.
-- Your own categories and subcategories, with an icon picker, 28 currencies, and clear confirmation dialogs with undo.
+- An icon picker, 28 currencies, and clear confirmation dialogs with undo.
 - Dropdowns and dates open **Trackie-styled pickers** (a themed list and a month calendar) instead of the plain phone pop-ups.
 - A compact **More** tab: **Update app** at the top, then folded sections for Theme, App icon, Preferences, Backup & restore, and Reset.
 - **Backup and restore** (.json) and **export to a spreadsheet** (.csv).
@@ -123,7 +124,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.11.0` → `3.11.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.12.0` → `3.12.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 

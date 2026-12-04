@@ -16,6 +16,24 @@ function seed({ skin, theme }) {
   let id = 0;
   const T = (type, amount, catId, accountId, date, note) => ({ id: 'd' + (++id), type, amount, catId, accountId, date, note, createdAt: Date.now() - (1000 - id) * 1000 });
   const budget = (value, subs = {}) => ({ period: 'monthly', mode: 'fixed', value, subs, since: first });
+  // Sample categories (new users start with only Free spend and add their own).
+  const groups = [
+    ['Food', '🍽️', [['Groceries', '🛒'], ['Dining out', '🍜'], ['Coffee & snacks', '🧋']]],
+    ['Transport', '🚗', [['Commute', '🚌'], ['Fuel', '⛽'], ['Ride-hailing', '🚕']]],
+    ['Bills & Utilities', '💡', [['Electricity', '⚡'], ['Water', '💧'], ['Internet & phone', '📶']]],
+    ['Home', '🏡', [['Rent', '🔑'], ['Household', '🧺']]],
+    ['Shopping', '🛍️', [['Clothes', '👗'], ['Beauty & self-care', '💅']]],
+    ['Health', '🩺', [['Medicine', '💊'], ['Check-ups', '🏥']]],
+    ['Fun', '🎀', [['Subscriptions', '📺'], ['Hobbies', '🎨'], ['Going out', '🎉']]],
+  ];
+  const colors = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc'];
+  const categories = [{ id: 'free', name: 'Free spend', icon: '🎈', color: '#f472b6', type: 'expense', parentId: null, builtIn: true }];
+  groups.forEach(([name, icon, subs], i) => {
+    const gid = 'g' + (i + 1);
+    categories.push({ id: gid, name, icon, color: colors[i], type: 'expense', parentId: null });
+    subs.forEach(([n, ic], j) => categories.push({ id: `${gid}s${j + 1}`, name: n, icon: ic, color: colors[i], type: 'expense', parentId: gid }));
+  });
+  [['Salary', '💼'], ['Side hustle', '💻']].forEach(([name, icon], i) => categories.push({ id: 'i' + (i + 1), name, icon, color: colors[i + 3], type: 'income', parentId: null }));
   const s = {
     version: 3,
     settings: { currency: 'PHP', theme, skin, onboarded: true, weekStart: 1, expectedIncome: 48000, lastAccountId: 'gcash', palettes: { angel: 'melon', orenz: 'navy' } },
@@ -24,6 +42,7 @@ function seed({ skin, theme }) {
       { id: 'bpi', name: 'BPI Savings', type: 'bank', icon: '🏦', opening: 18500 },
       { id: 'cash', name: 'Cash', type: 'cash', icon: '👛', opening: 1500 },
     ],
+    categories,
     budgets: { g1: budget(8000, { g1s3: { mode: 'fixed', value: 1200 } }), g2: budget(2500), g5: budget(3000), g7: budget(2000) },
     moves: [],
     goals: [
