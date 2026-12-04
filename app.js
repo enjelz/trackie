@@ -1161,6 +1161,11 @@ function viewBudgets() {
         <button class="chip" data-action="edit-budget" data-id="${g.id}">+ Budget</button></div>`;
       }).join('')}
     </section>` : ''}
+    <button class="card cat-entry" data-action="manage-cats">
+      <span class="ic">${fx('🗂️', '▦')}</span>
+      <span class="meta"><span class="t">Categories</span>
+        <span class="s">${groupsOf('expense').length} expense · ${groupsOf('income').length} income · add, rename or add subcategories</span></span>
+      <span class="link">Manage</span></button>
     <p class="muted small center">Unused budget money never piles into next period — return it to your wallet, save it, or give it to another budget.</p>`;
 }
 
@@ -1261,13 +1266,6 @@ function viewMore() {
       ${del ? `<button class="x-btn" data-action="del-rec" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>` : ''}
     </div></li>`;
 
-  const catBlock = (type) => groupsOf(type).map((g) => `
-    <div class="cat-row"><span class="ic" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
-      <button class="n plain" data-action="edit-cat" data-id="${g.id}">${esc(g.name)}</button>
-      ${type === 'expense' ? `<button class="chip small-chip" data-action="add-sub" data-id="${g.id}">+ Sub</button>` : ''}</div>
-    ${childrenOf(g.id).map((c) => `<div class="cat-row sub"><span class="ic sm" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
-      <button class="n plain" data-action="edit-cat" data-id="${c.id}">${esc(c.name)}</button></div>`).join('')}`).join('');
-
   return `
     <section class="card">
       <h2>Theme</h2>
@@ -1289,12 +1287,6 @@ function viewMore() {
       ${recs.length ? `<ul class="tx-list">${recs.map((r) => recRow(r, true)).join('')}</ul>`
         : `<div class="empty">Add rent, bills, salary or loan payments. They show up on Home when due and count against your budgets.</div>`}
       <button class="btn secondary" data-action="add-rec">+ Add recurring payment</button>
-    </section>
-
-    <section class="card">
-      <h2>Expense categories</h2>${catBlock('expense')}
-      <h2 style="margin-top:18px">Income categories</h2>${catBlock('income')}
-      <button class="btn secondary" style="margin-top:14px" data-action="add-cat">+ Add category</button>
     </section>
 
     <section class="card">
@@ -2222,10 +2214,35 @@ function payRecurring(id) {
 }
 
 /* ----- Categories ----- */
+/* Category manager (opened from Budgets). Edits return here instead of closing. */
+function openCategoryManager(type = 'expense') {
+  const list = () => groupsOf(type).map((g) => `
+    <div class="cat-row"><span class="ic" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
+      <button type="button" class="n plain" data-cm="edit" data-id="${g.id}">${esc(g.name)}</button>
+      ${type === 'expense' ? `<button type="button" class="chip small-chip" data-cm="sub" data-id="${g.id}">+ Sub</button>` : ''}</div>
+    ${childrenOf(g.id).map((c) => `<div class="cat-row sub"><span class="ic sm" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
+      <button type="button" class="n plain" data-cm="edit" data-id="${c.id}">${esc(c.name)}</button></div>`).join('')}`).join('');
+  const back = () => openCategoryManager(type);
+  openSheet('Categories', `
+    ${seg([['expense', 'Expense'], ['income', 'Income']], type, 'cm-type')}
+    <p class="hint" style="margin-top:-4px">Tap a name to rename it, change its icon or delete it.${type === 'expense' ? ' Subcategories become budget brackets.' : ''}</p>
+    <div id="cm-list">${list()}</div>
+    <button type="button" class="btn secondary" style="margin-top:14px" data-cm="add">+ Add ${type} category</button>`, (sh) => {
+    bindSeg($('#cm-type', sh), (v) => { type = v; openCategoryManager(v); });
+    sh.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-cm]'); if (!b) return;
+      const c = catById(b.dataset.id);
+      if (b.dataset.cm === 'edit' && c) openCatForm(c, { back });
+      if (b.dataset.cm === 'sub' && c) openCatForm(null, { parentId: c.id, back });
+      if (b.dataset.cm === 'add') openCatForm(null, { type, back });
+    });
+  });
+}
 function openCatForm(cat, opts = {}) {
   const editing = !!cat;
   const parent = editing ? (cat.parentId ? catById(cat.parentId) : null) : (opts.parentId ? catById(opts.parentId) : null);
-  let type = cat?.type || 'expense';
+  let type = cat?.type || opts.type || 'expense';
+  const done = (msg) => { save(); render(); if (opts.back) opts.back(); else closeSheet(); toast(msg); };
   openSheet(editing ? 'Edit category' : parent ? `New ${parent.name} subcategory` : 'New category', `<form id="c-form" autocomplete="off">
     ${editing || parent ? '' : seg([['expense', 'Expense'], ['income', 'Income']], type, 'c-type')}
     <div class="add-cat">
@@ -2243,12 +2260,12 @@ function openCatForm(cat, opts = {}) {
       if (editing) Object.assign(cat, { name, icon });
       else if (parent) state.categories.push({ id: uid(), name, icon, color: parent.color, type: parent.type, parentId: parent.id });
       else state.categories.push({ id: uid(), name, icon, type, parentId: null, color: PALETTE[state.categories.filter((c) => !c.parentId).length % PALETTE.length] });
-      save(); closeSheet(); render(); toast('Saved');
+      done('Saved');
     });
-    $('#c-del', sh)?.addEventListener('click', () => deleteCategory(cat));
+    $('#c-del', sh)?.addEventListener('click', () => deleteCategory(cat, done));
   });
 }
-async function deleteCategory(c) {
+async function deleteCategory(c, done = null) {
   let target;
   if (c.parentId) target = catById(c.parentId);
   else {
@@ -2266,6 +2283,7 @@ async function deleteCategory(c) {
   for (const b of Object.values(state.budgets)) for (const id of ids) delete b.subs[id];
   state.categories = state.categories.filter((x) => !ids.has(x.id));
   if (ids.has(ui.filter.cat)) ui.filter.cat = 'all';
+  if (done) return done('Category deleted');
   save(); closeSheet(); render(); toast('Category deleted');
 }
 
@@ -2380,6 +2398,7 @@ document.addEventListener('click', (e) => {
     case 'del-rec': { const r = recById(id); if (r) deleteRecurring(r); break; }
     case 'rec-pay': payRecurring(id); break;
     case 'add-cat': openCatForm(null); break;
+    case 'manage-cats': openCategoryManager(); break;
     case 'add-sub': openCatForm(null, { parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
     case 'set-palette': {
