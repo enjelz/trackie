@@ -1,12 +1,12 @@
 'use strict';
 
 /* =========================================================
-   Budget Tracker v3 — offline-first PWA
+   Trackie — offline-first budget tracker PWA
    Everything is stored on this device (localStorage).
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.4.0';
+const APP_VERSION = '3.5.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1305,7 +1305,7 @@ function viewMore() {
 
     <section class="card">
       <h2>App version</h2>
-      <div class="setting"><span>Budget Tracker v${APP_VERSION}<small>Updates install by themselves when you're online. Tap here if a new version doesn't show up.</small></span></div>
+      <div class="setting"><span>Trackie v${APP_VERSION}<small>Updates install by themselves when you're online. Tap here if a new version doesn't show up.</small></span></div>
       <button class="btn secondary" data-action="force-update">${fx('🔄', '↻')} Update app</button>
     </section>
 
@@ -1313,7 +1313,7 @@ function viewMore() {
       <h2>Danger zone</h2>
       <button class="btn danger" data-action="reset">Delete all data</button>
     </section>
-    <p class="muted small center">Budget Tracker v${APP_VERSION} · ${state.transactions.length} entries</p>`;
+    <p class="muted small center">Trackie v${APP_VERSION} · ${state.transactions.length} entries</p>`;
 }
 function skinPicker(current, action) {
   // Each card previews the palette currently chosen for that theme.
@@ -2338,7 +2338,7 @@ async function shareOrDownload(filename, content, mime) {
   download(filename, content, mime);
 }
 function exportJSON() {
-  shareOrDownload(`budget-backup-${todayISO()}.json`, JSON.stringify({ app: 'budget-tracker', exportedAt: new Date().toISOString(), ...state }, null, 2), 'application/json');
+  shareOrDownload(`trackie-backup-${todayISO()}.json`, JSON.stringify({ app: 'budget-tracker', exportedAt: new Date().toISOString(), ...state }, null, 2), 'application/json');
 }
 function exportCSV() {
   const q = (v) => `"${String(v ?? '').replace(/"/g, '""')}"`;
@@ -2348,7 +2348,7 @@ function exportCSV() {
     rows.push([t.date, t.kind === 'withdraw' ? 'withdrawal' : t.type, parent ? parent.name : c?.name || '', parent ? c.name : '', accById(t.accountId)?.name || '',
       v.amount, state.settings.currency, t.type === 'save' || t.type === 'debt' || t.type === 'transfer' ? `${v.title} — ${v.sub[0] || ''}` : '', t.note || '']);
   }
-  shareOrDownload(`budget-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n'), 'text/csv');
+  shareOrDownload(`trackie-${todayISO()}.csv`, '﻿' + rows.map((r) => r.map(q).join(',')).join('\r\n'), 'text/csv');
 }
 function importJSON(file) {
   const reader = new FileReader();
@@ -2361,7 +2361,7 @@ function importJSON(file) {
       next.settings.onboarded = true;
       state = next; fmtCache = null;
       save(); applyTheme(); render(); toast('Backup restored');
-    } catch { toast('That file is not a valid Budget Tracker backup'); }
+    } catch { toast('That file is not a valid Trackie backup'); }
   };
   reader.readAsText(file);
 }

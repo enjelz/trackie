@@ -1,6 +1,10 @@
-# 🌸 Budget Tracker
+<p align="center"><img src="docs/logo.png" width="112" alt="Trackie logo: a melon progress ring around a lowercase t on navy"></p>
 
-A soft, simple budget planner that you install on your phone. You can log spending in seconds, plan weekly or monthly budgets, grow your savings, track who owes who, manage subscriptions, and never miss a bill.
+<h1 align="center">Trackie</h1>
+
+<p align="center"><i>Your cute little money tracker.</i></p>
+
+Trackie is a soft, simple budget planner that you install on your phone. You can log spending in seconds, plan weekly or monthly budgets, grow your savings, track who owes who, manage subscriptions, and never miss a bill.
 
 **It works offline, and your data stays on your phone.** There are no accounts, no ads and no tracking.
 
@@ -47,14 +51,14 @@ A soft, simple budget planner that you install on your phone. You can log spendi
 - Record **any partial amount**, either toward the **total** (the oldest items are cleared first) or toward one specific item.
 
 ### 📺 Subscriptions & recurring payments
-- Add and remove subscriptions (Netflix, Spotify, iCloud…) and see your monthly and yearly total.
+- In the **Budgets** tab: add and remove subscriptions (Netflix, Spotify, iCloud…) and see your monthly and yearly total.
 - Rent, bills, salary, savings deposits or loan payments, repeating weekly, every 2 weeks, monthly, quarterly or yearly.
 - Upcoming payments appear on Home with a one-tap **Paid** button, or they can **log themselves automatically**.
 
 ### 🎀 Everything else
 - Charts of spending by category and of the last 6 months.
 - Search and filter your activity by type, category, account and month.
-- Your own categories with an icon picker, 28 currencies, and clear confirmation dialogs with undo.
+- Your own categories and subcategories (managed in **Budgets**) with an icon picker, 28 currencies, and clear confirmation dialogs with undo.
 - **Backup and restore** (.json) and **export to a spreadsheet** (.csv).
 
 ---

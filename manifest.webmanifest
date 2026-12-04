@@ -1,7 +1,7 @@
 {
-  "name": "Budget Tracker",
-  "short_name": "Budget",
-  "description": "Track income, expenses and monthly budgets. Works offline.",
+  "name": "Trackie",
+  "short_name": "Trackie",
+  "description": "Trackie: a cute budget tracker for spending, budgets, savings, debts and subscriptions. Works offline.",
   "id": "./",
   "start_url": "./",
   "scope": "./",
