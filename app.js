@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.16.0';
+const APP_VERSION = '3.17.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1206,7 +1206,7 @@ function txView(t) {
     case 'income': case 'expense': {
       const c = catById(t.catId) || UNKNOWN_CAT;
       const p = c.parentId ? catById(c.parentId) : null;
-      return { icon: c.icon, color: c.color, title: c.name, sub: [p?.name, acc?.name, t.note], amount: t.type === 'income' ? t.amount : -t.amount, cls: t.type };
+      return { icon: c.icon, color: c.color, title: c.name, sub: [p?.name, acc?.name || (state.accounts.length ? "⚠️ No account, tap to pick one" : ""), t.note], amount: t.type === 'income' ? t.amount : -t.amount, cls: t.type };
     }
     case 'transfer': {
       const to = accById(t.toAccountId);
@@ -1338,7 +1338,7 @@ function upcomingCard() {
     const isIn = r.type === 'income' || (r.type === 'debt' && debtById(r.debtId)?.kind === 'owed');
     return `<li><div class="tx">
       <button class="ic" style="--c:${esc(catById(r.catId)?.color || '#c084fc')}" data-action="edit-rec" data-id="${r.id}">${esc(recIcon(r))}</button>
-      <button class="meta plain" data-action="edit-rec" data-id="${r.id}"><span class="t">${esc(r.name)}</span>
+      <button class="meta plain" data-action="edit-rec" data-id="${r.id}"><span class="t">${esc(r.name)} <span class="tag">${recKindLabel(r)}</span></span>
         <span class="s ${overdue ? 'expense' : ''}">${esc(dueLabel(r.nextDue))}${r.auto ? ' · auto' : ''}</span></button>
       <span class="amt ${isIn ? 'income' : ''}">${fmt(r.amount)}</span>
       ${r.auto && !overdue ? '' : `<button class="chip on small-chip" data-action="rec-pay" data-id="${r.id}">${isIn ? 'Got it' : 'Paid'}</button>`}
@@ -1346,7 +1346,7 @@ function upcomingCard() {
   }).join('')}</ul>` : `<div class="empty">No bills due in the next 2 weeks.<br>
       <button class="link" data-action="add-rec">+ Add a recurring payment</button></div>`;
   return `<section class="card">
-    <div class="card-head"><h2>Upcoming payments</h2><button class="link" data-action="manage-rec" data-kind="recs">Manage</button></div>
+    <div class="card-head"><h2>Upcoming payments</h2><button class="link" data-action="manage-rec">Manage</button></div>
     ${body}</section>`;
 }
 
@@ -1923,23 +1923,14 @@ function viewDebts() {
 
 // Budgets: compact entry cards for subscriptions and recurring payments.
 function recEntryCards() {
-  const { subs, recs, subMonthly, recMonthly } = recurringLists();
-  const next = (list) => list.find((r) => r.active);
-  const line = (list, empty) => {
-    const n = next(list);
-    return n ? `next: ${esc(n.name)} · ${esc(shortDate(n.nextDue))}` : empty;
-  };
+  const { all, out } = recurringLists();
+  const n = all.find((r) => r.active);
   return `
-    <button class="card cat-entry" data-action="manage-rec" data-kind="subs">
-      <span class="ic">${fx('📺', '▶')}</span>
-      <span class="meta"><span class="t">Subscriptions</span>
-        <span class="s">${subs.length ? `${fmt(subMonthly)}/mo · ${line(subs, "all paused")}` : "Netflix, Spotify, iCloud…"}</span></span>
-      <span class="link">${subs.length ? 'Manage' : '+ Add'}</span></button>
-    <button class="card cat-entry" data-action="manage-rec" data-kind="recs">
+    <button class="card cat-entry" data-action="manage-rec">
       <span class="ic">${fx('🔁', '↻')}</span>
-      <span class="meta"><span class="t">Recurring & planned</span>
-        <span class="s">${recs.length ? `${recMonthly ? `${fmt(recMonthly)}/mo · ` : ""}${line(recs, "all paused")}` : "Rent, bills, salary, loan payments"}</span></span>
-      <span class="link">${recs.length ? 'Manage' : '+ Add'}</span></button>`;
+      <span class="meta"><span class="t">${all.length ? `${all.length} repeating ${all.length === 1 ? 'payment' : 'payments'}${out ? ` · ${fmt(out)}/mo` : ''}` : 'Nothing set up yet'}</span>
+        <span class="s">${all.length ? (n ? `Next: ${esc(n.name)} · ${esc(shortDate(n.nextDue))}` : 'All paused') : 'Netflix, rent, bills, salary, savings…'}</span></span>
+      <span class="link">${all.length ? 'Manage' : '+ Add'}</span></button>`;
 }
 
 /* ===================== MORE ===================== */
@@ -2869,53 +2860,58 @@ function openPaymentForm(d, itemId) {
 /* ----- Recurring payments & subscriptions ----- */
 function openRecForm(rec, opts = {}) {
   const editing = !!rec;
-  const isSub = editing ? !!rec.isSub : !!opts.sub;
-  const subCat = state.categories.find((c) => c.type === 'expense' && /subscri/i.test(c.name))?.id || groupsOf('expense').find((g) => /fun/i.test(g.name))?.id;
-  const r = rec ? { ...rec } : { name: '', type: 'expense', amount: 0, catId: isSub ? subCat : null, accountId: lastAccount(), goalId: state.goals[0]?.id,
-    debtId: state.debts[0]?.id, freq: 'monthly', nextDue: todayISO(), auto: isSub, active: true, icon: isSub ? '📺' : '' };
+  const r = rec ? { ...rec } : { name: '', type: 'expense', amount: 0, catId: null, accountId: lastAccount(), goalId: state.goals[0]?.id,
+    debtId: state.debts[0]?.id, freq: 'monthly', nextDue: todayISO(), auto: true, active: true, icon: '' };
+  let kind = editing ? recKind(rec) : 'sub';
   const debtOpts = () => state.debts.filter((d) => debtLeft(d) > 0 || d.id === r.debtId)
     .map((d) => `<option value="${d.id}" ${d.id === r.debtId ? 'selected' : ''}>${d.kind === 'owed' ? '💌' : '🧾'} ${esc(d.person)}</option>`).join('');
-  const title = isSub ? (editing ? 'Edit subscription' : 'New subscription') : (editing ? 'Edit recurring payment' : 'New recurring payment');
-  openSheet(title, `<form id="r-form" autocomplete="off">
-    ${isSub ? (editing ? '' : `<div class="field"><span>Popular</span><div class="chips" id="r-presets">${SUB_PRESETS.map(([n, i]) =>
-      `<button type="button" class="chip" data-pn="${esc(n)}" data-pi="${i}">${i} ${esc(n)}</button>`).join('')}</div></div>`)
-      : seg([['expense', 'Bill'], ['income', 'Income'], ['savings', 'Savings'], ['debt', 'Debt']], r.type, 'r-type')}
+  const hasAcc = activeAccounts().length > 0;
+  openSheet(editing ? `Edit ${esc(r.name)}` : 'New repeating payment', `<form id="r-form" autocomplete="off">
+    <div class="rk-seg">${seg(REC_KINDS, kind, 'r-type')}</div>
+    ${editing ? '' : `<div class="field" id="r-presets-wrap"><span>Popular</span><div class="chips" id="r-presets">${SUB_PRESETS.map(([n, i]) =>
+      `<button type="button" class="chip" data-pn="${esc(n)}" data-pi="${i}">${i} ${esc(n)}</button>`).join('')}</div></div>`}
     <div class="add-cat">
       <div class="field"><span>Icon</span>${iconPicker('r-icon', r.icon || recIcon(r))}</div>
-      <label class="field"><span>Name</span><input class="input" id="r-name" maxlength="40" placeholder="${isSub ? 'e.g. Netflix' : 'e.g. Rent, Salary'}" value="${esc(r.name)}" required></label>
+      <label class="field"><span>Name</span><input class="input" id="r-name" maxlength="40" placeholder="e.g. Netflix, Rent, Salary" value="${esc(r.name)}" required></label>
     </div>
-    <label class="field"><span>${isSub ? 'Price' : 'Amount'}</span>${moneyInput('r-amount', r.amount)}</label>
+    <label class="field"><span id="r-amt-label">Amount</span>${moneyInput('r-amount', r.amount)}</label>
     <label class="field" id="r-cat-wrap"><span>Category</span><select class="input" id="r-cat"></select></label>
     <label class="field" id="r-goal-wrap"><span>Savings goal</span><select class="input" id="r-goal">${state.goals.map((g) => `<option value="${g.id}" ${g.id === r.goalId ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>`).join('')}</select></label>
     <label class="field" id="r-debt-wrap"><span>Which person?</span><select class="input" id="r-debt">${debtOpts()}</select></label>
-    <label class="field"><span id="r-acc-label">Account</span><select class="input" id="r-acc">${accountOptions(r.accountId, { none: 'No account' })}</select></label>
+    ${hasAcc ? `<label class="field"><span id="r-acc-label">Account</span><select class="input" id="r-acc">${accountOptions(accById(r.accountId) ? r.accountId : lastAccount())}</select></label>`
+      : '<div class="hint">Add an account in Wallet so Trackie can take each payment out of it.</div>'}
     <div class="two">
-      <label class="field"><span>${isSub ? 'Billing cycle' : 'Repeats'}</span><select class="input" id="r-freq">${Object.entries(FREQS).map(([k, v]) => `<option value="${k}" ${k === r.freq ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
-      <label class="field"><span>${isSub ? 'Next billing' : 'Next due'}</span><input class="input" id="r-next" type="date" value="${r.nextDue}" required></label>
+      <label class="field"><span id="r-freq-label">Repeats</span><select class="input" id="r-freq">${Object.entries(FREQS).map(([k, v]) => `<option value="${k}" ${k === r.freq ? 'selected' : ''}>${v}</option>`).join('')}</select></label>
+      <label class="field"><span id="r-next-label">Next due</span><input class="input" id="r-next" type="date" value="${r.nextDue}" required></label>
     </div>
     ${sw('r-auto', 'Log automatically', 'Adds the entry on its due date. Otherwise tap “Paid” on Home.', r.auto)}
     ${editing ? sw('r-active', 'Active', 'Turn off to pause it', r.active) : ''}
-    <button class="btn" type="submit" style="margin-top:14px">${editing ? 'Save' : isSub ? 'Add subscription' : 'Add recurring payment'}</button>
+    <button class="btn" type="submit" style="margin-top:14px">${editing ? 'Save' : 'Add'}</button>
     ${editing ? `<div class="btn-row" style="margin-top:10px"><button class="btn secondary" type="button" id="r-skip">Skip next</button>
       <button class="btn danger" type="button" id="r-del">Delete</button></div>` : ''}
   </form>`, (sh) => {
+    const subCat = () => state.categories.find((c) => c.type === 'expense' && /subscri/i.test(c.name))?.id;
     const sync = () => {
-      const t = r.type;
+      const t = r.type, isSub = kind === 'sub';
       $('#r-cat-wrap', sh).hidden = !(t === 'expense' || t === 'income');
       $('#r-goal-wrap', sh).hidden = t !== 'savings';
       $('#r-debt-wrap', sh).hidden = t !== 'debt';
+      if ($('#r-presets-wrap', sh)) $('#r-presets-wrap', sh).hidden = !isSub;
       if (t === 'expense' || t === 'income') {
-        if (!catById(r.catId) || catById(r.catId).type !== t) r.catId = groupsOf(t)[0]?.id;
+        if (!catById(r.catId) || catById(r.catId).type !== t) r.catId = (isSub && subCat()) || groupsOf(t)[0]?.id;
         $('#r-cat', sh).innerHTML = catOptions(t, r.catId, true);
       }
       const owedDebt = t === 'debt' && debtById($('#r-debt', sh).value)?.kind === 'owed';
-      $('#r-acc-label', sh).textContent = t === 'income' || owedDebt ? 'Received in' : 'Paid from';
+      if ($('#r-acc-label', sh)) $('#r-acc-label', sh).textContent = t === 'income' || owedDebt ? 'Received in' : t === 'savings' ? 'Taken from' : 'Paid from';
+      $('#r-amt-label', sh).textContent = isSub ? 'Price' : 'Amount';
+      $('#r-freq-label', sh).textContent = isSub ? 'Billing cycle' : 'Repeats';
+      $('#r-next-label', sh).textContent = isSub ? 'Next billing' : t === 'income' ? 'Next payday' : 'Next due';
     };
     sync();
-    if (!isSub) bindSeg($('#r-type', sh), (v) => {
+    bindSeg($('#r-type', sh), (v) => {
       if (v === 'savings' && !state.goals.length) toast('Create a savings goal first (Wallet → Savings)');
       if (v === 'debt' && !state.debts.length) toast('Add someone first (Wallet → Owed & Debts)');
-      r.type = v; sync();
+      kind = v; r.type = v === 'sub' ? 'expense' : v; sync();
     });
     $('#r-presets', sh)?.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pn]'); if (!b) return;
@@ -2926,23 +2922,39 @@ function openRecForm(rec, opts = {}) {
     });
     $('#r-cat', sh).addEventListener('change', (e) => { r.catId = e.target.value; });
     $('#r-debt', sh).addEventListener('change', sync);
-    $('#r-form', sh).addEventListener('submit', (e) => {
+    $('#r-form', sh).addEventListener('submit', async (e) => {
       e.preventDefault();
       const name = $('#r-name', sh).value.trim(), amount = num($('#r-amount', sh).value), nextDue = $('#r-next', sh).value;
       if (!name) return toast('Enter a name');
       if (!(amount > 0)) return toast('Enter an amount');
       if (!/^\d{4}-\d{2}-\d{2}$/.test(nextDue)) return toast('Pick the next due date');
-      const data = { name, amount, type: r.type, isSub, icon: iconValue(sh, 'r-icon'), freq: $('#r-freq', sh).value, nextDue, day: Number(nextDue.slice(8, 10)),
+      if (!hasAcc) return toast('Add an account in Wallet first');
+      const data = { name, amount, type: r.type, isSub: kind === 'sub', icon: iconValue(sh, 'r-icon'), freq: $('#r-freq', sh).value, nextDue, day: Number(nextDue.slice(8, 10)),
         accountId: $('#r-acc', sh).value, auto: $('#r-auto', sh).checked, active: editing ? $('#r-active', sh).checked : true,
         catId: r.type === 'expense' || r.type === 'income' ? $('#r-cat', sh).value : null,
         goalId: r.type === 'savings' ? $('#r-goal', sh).value : null,
         debtId: r.type === 'debt' ? $('#r-debt', sh).value : null };
       if (r.type === 'savings' && !goalById(data.goalId)) return toast('Create a savings goal first');
       if (r.type === 'debt' && !debtById(data.debtId)) return toast('Add someone first');
-      if (editing) Object.assign(rec, data); else state.recurring.push({ id: uid(), ...data });
-      const n = processRecurring();
+      // A date in the past: ask before logging anything, instead of quietly adding entries.
+      let n = 0;
+      const due = data.active ? occurrences(data, data.nextDue, todayISO()) : [];
+      if (due.length) {
+        const acc = accById(data.accountId);
+        const when = due.length === 1 ? (due[0] === todayISO() ? 'today' : `on ${shortDate(due[0])}`) : `${due.length} times since ${shortDate(due[0])}`;
+        const paid = await dialog({ icon: recIcon(data), title: `${name} was due ${when}`,
+          message: `Did you already ${data.type === 'income' ? 'get' : 'pay'} it? If yes, Trackie logs ${due.length === 1 ? 'it' : 'them'} and ${data.type === 'income' ? 'adds' : 'takes'} <b>${fmt(amount * due.length)}</b> ${data.type === 'income' ? 'to' : 'from'} ${esc(acc?.name || 'the account')}.`,
+          ok: due.length === 1 ? 'Yes, log it' : 'Yes, log them', cancel: 'No, start next time' });
+        if (paid === null) return;
+        if (paid) { const rid = rec?.id || (data.id = uid()); for (const d of due) state.transactions.push(recTx({ ...data, id: rid }, d)); n = due.length; }
+        let next = data.nextDue, guard = 0;
+        while (next <= todayISO() && guard++ < 400) next = nextDate(data, next);
+        data.nextDue = next;
+      }
+      if (editing) Object.assign(rec, data); else state.recurring.push({ ...data, id: data.id || uid() });
+      state.settings.lastAccountId = data.accountId;
       save(); render(); if (opts.back) opts.back(); else closeSheet();
-      toast(n ? `Saved · ${n} past due entr${n === 1 ? 'y' : 'ies'} logged` : 'Saved');
+      toast(n ? `Saved · ${n} payment${n === 1 ? '' : 's'} logged` : `Saved · next ${shortDate(data.nextDue)}`);
     });
     $('#r-skip', sh)?.addEventListener('click', () => {
       rec.nextDue = nextDate(rec, rec.nextDue);
@@ -2957,40 +2969,37 @@ async function deleteRecurring(rec, back = null) {
   save(); render(); if (back) back(); else closeSheet(); toast('Deleted');
 }
 
-/* Subscriptions / recurring list (opened from Budgets or Home). Edits return here. */
+/* Bills & subscriptions: one list for everything that repeats (opened from Budgets or Home). Edits return here. */
+const REC_KINDS = [['sub', 'Subscription'], ['expense', 'Bill'], ['income', 'Income'], ['savings', 'Savings'], ['debt', 'Debt']];
+const recKind = (r) => (r.isSub ? 'sub' : r.type);
+const recKindLabel = (r) => (REC_KINDS.find(([k]) => k === recKind(r)) || [, 'Bill'])[1];
 function recurringLists() {
   const order = (a, b) => (b.active - a.active) || a.nextDue.localeCompare(b.nextDue);
-  const subs = state.recurring.filter((r) => r.isSub).sort(order);
-  const recs = state.recurring.filter((r) => !r.isSub).sort(order);
-  const monthly = (list) => sum(list.filter((r) => r.active && r.type !== 'income'), (r) => r.amount * (PER_MONTH[r.freq] || 1));
-  return { subs, recs, subMonthly: monthly(subs), recMonthly: monthly(recs) };
+  const all = state.recurring.slice().sort(order);
+  const perMonth = (list) => sum(list.filter((r) => r.active), (r) => r.amount * (PER_MONTH[r.freq] || 1));
+  return { all, out: perMonth(all.filter((r) => r.type !== 'income')), in: perMonth(all.filter((r) => r.type === 'income')) };
 }
-function openRecManager(kind = 'subs') {
-  const { subs, recs, subMonthly } = recurringLists();
-  const isSub = kind === 'subs';
-  const list = isSub ? subs : recs;
-  const back = () => openRecManager(kind);
+function openRecManager() {
+  const { all, out, in: inc } = recurringLists();
+  const back = () => openRecManager();
   const row = (r) => `<li><div class="tx">
       <button type="button" class="ic" style="--c:${esc(catById(r.catId)?.color || '#c084fc')}" data-rm="edit" data-id="${r.id}">${esc(recIcon(r))}</button>
-      <button type="button" class="meta plain" data-rm="edit" data-id="${r.id}"><span class="t">${esc(r.name)} ${!r.active ? '<span class="tag">Paused</span>' : r.auto ? '<span class="tag">Auto</span>' : ''}</span>
-        <span class="s">${esc(FREQS[r.freq])} · next ${esc(shortDate(r.nextDue))}</span></button>
+      <button type="button" class="meta plain" data-rm="edit" data-id="${r.id}"><span class="t">${esc(r.name)} <span class="tag">${recKindLabel(r)}</span></span>
+        <span class="s">${!r.active ? 'Paused' : `${esc(FREQS[r.freq])} · next ${esc(shortDate(r.nextDue))}${r.auto ? ' · auto' : ''}`}</span></button>
       <span class="amt ${r.type === 'income' ? 'income' : ''}">${fmt(r.amount)}</span>
       <button type="button" class="x-btn" data-rm="del" data-id="${r.id}" aria-label="Delete ${esc(r.name)}">×</button>
     </div></li>`;
-  openSheet(isSub ? 'Subscriptions' : 'Recurring & planned', `
-    ${seg([['subs', `Subscriptions${subs.length ? ` (${subs.length})` : ''}`], ['recs', `Recurring${recs.length ? ` (${recs.length})` : ''}`]], kind, 'rm-kind')}
-    ${isSub && subs.length ? `<p class="hint" style="margin-top:-4px">${fmt(subMonthly)} a month · ${fmt(subMonthly * 12)} a year</p>` : ''}
-    ${list.length ? `<ul class="tx-list">${list.map(row).join('')}</ul>`
-      : `<div class="empty">${isSub ? 'Track Netflix, Spotify, iCloud and other subscriptions. They show up on Home before each billing date.'
-        : 'Add rent, bills, salary or loan payments. They show up on Home when due and count against your budgets.'}</div>`}
-    <button type="button" class="btn secondary" style="margin-top:10px" data-rm="add">+ Add ${isSub ? 'subscription' : 'recurring payment'}</button>`, (sh) => {
-    bindSeg($('#rm-kind', sh), (v) => openRecManager(v));
+  openSheet('Bills & subscriptions', `
+    ${all.length ? `<p class="hint" style="margin-top:-4px">${out ? `<b>${fmt(out)}</b> a month going out (${fmt(out * 12)} a year)` : ''}${out && inc ? ' · ' : ''}${inc ? `<b>${fmt(inc)}</b> a month coming in` : ''}</p>
+      <ul class="tx-list">${all.map(row).join('')}</ul>`
+    : `<div class="empty">Add anything that repeats: subscriptions like Netflix or Spotify, rent and bills, salary, savings deposits or loan payments. They show up on Home before they're due and count against your budgets.</div>`}
+    <button type="button" class="btn secondary" style="margin-top:10px" data-rm="add">+ Add</button>`, (sh) => {
     sh.addEventListener('click', (e) => {
       const b = e.target.closest('[data-rm]'); if (!b) return;
       const r = recById(b.dataset.id);
       if (b.dataset.rm === 'edit' && r) openRecForm(r, { back });
       if (b.dataset.rm === 'del' && r) deleteRecurring(r, back);
-      if (b.dataset.rm === 'add') openRecForm(null, { sub: isSub, back });
+      if (b.dataset.rm === 'add') openRecForm(null, { back });
     });
   });
 }
@@ -3340,7 +3349,7 @@ document.addEventListener('click', (e) => {
     case 'manage-cats': openCategoryManager(); break;
     case 'income-cats': openCategoryManager('income'); break;
     case 'add-budget-cat': addBudgetCategories(); break;
-    case 'manage-rec': openRecManager(el.dataset.kind || 'recs'); break;
+    case 'manage-rec': openRecManager(); break;
     case 'add-sub': openCatSuggest({ parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
     case 'set-palette': {

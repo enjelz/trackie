@@ -998,8 +998,8 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .ca-opt:active { background: var(--surface-2); }
 .ca-opt.danger { color: var(--expense); }
 .b-segs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: -4px 0 10px; }
-.b-segs .seg { margin: 0; }
-.b-segs .seg button { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+.b-segs .segmented { margin: 0; }
+.b-segs .segmented button { padding-left: 4px; padding-right: 4px; font-size: 13px; }
 .b-amount { margin-bottom: 6px; }
 
 /* Subcategories: rename (tap the name) and remove (✕) */
@@ -1010,3 +1010,4 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .sub-x:active { color: var(--expense); border-color: var(--expense); }
 .cs-pk .cs-group { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px 8px; }
 .cs-pk .cs-chips .chips + .cs-group { margin-top: 16px; }
+.rk-seg .segmented button { font-size: 11.5px; padding: 9px 1px; }

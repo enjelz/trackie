@@ -54,7 +54,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - **💡 Budget ideas**: when you keep spending on something from Free spend, such as a category without a budget, or the same note ("Milk tea") 3 or more times, Trackie suggests giving it its own category and budget, with an amount based on what you spent. Tap **Not now** to stop that suggestion.
 - **Your own categories**: Trackie starts with only 🎈 Free spend, because everyone spends differently. Add categories from a list of suggestions (Food, Rent, Pets, Travel…) or type your own, and do the same for subcategories, with suggestions that fit each category (Groceries and Dining out for Food, for example). Budgets only lists categories that have a budget. Tap **+ Add category** to pick from suggestions, from your own categories that have no budget yet, or type a new one, and Trackie goes straight on to set a budget for each (or tap **Not now**). You can also add one right from **Quick add** with **+ New category** or **+ Sub**.
 - **Editing a category**: tap it to see its budget, or **press and hold** it to rename it, change its icon or budget, manage its subcategories (rename, change icon, remove, add), remove its budget or delete it. In the budget form, tap a subcategory name to rename it or ✕ to remove it; its entries move to the main category. Deleting a spending category moves its entries to 🎈 Free spend. Income categories are in **More → Preferences**.
-- The Budgets tab is also where you manage **subscriptions and recurring payments**.
+- The Budgets tab is also where you manage **Bills & subscriptions**.
 
 ### 🐷 Savings goals
 - Pick a suggestion (📱 Phone, 💻 Laptop, 🛟 Emergency fund, ✈️ Travel…) or name your own goal, and say **what it's for**, with an optional target amount and date.
@@ -71,10 +71,10 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - One card **per person**, with a list of items (🍔 Food, 🎟️ Tickets, 💸 Cash loan…).
 - Record **any partial amount**, either toward the **total** (the oldest items are cleared first) or toward one specific item.
 
-### 📺 Subscriptions & recurring payments
-- Add subscriptions (Netflix, Spotify, iCloud…) and see your monthly and yearly total.
-- Set up rent, bills, salary, savings deposits or loan payments that repeat weekly, every 2 weeks, monthly, every 3 months or yearly.
-- Upcoming payments appear on Home with a one-tap **Paid** button, or they can **log themselves automatically**.
+### 🔁 Bills & subscriptions
+- One list for everything that repeats: subscriptions (Netflix, Spotify, iCloud…), bills and rent, income, savings deposits and loan payments, each tagged by kind, with what goes out each month and each year.
+- Each one repeats weekly, every 2 weeks, monthly, every 3 months or yearly, and is paid from (or received in) the account you choose. Its amount only leaves that account when the payment is logged.
+- Upcoming payments appear on Home with a one-tap **Paid** button, or they can **log themselves automatically**. If you add one with a date that has already passed, Trackie asks whether you already paid it before logging anything. Entries without an account are marked "No account" in Activity, so you can tap one and pick the account.
 
 ### 🎀 Everything else
 - Charts of spending by category and of the last 6 months.
@@ -133,7 +133,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.16.0` → `3.16.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.17.0` → `3.17.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 
