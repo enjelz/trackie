@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.17.0';
+const APP_VERSION = '3.17.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -272,6 +272,9 @@ function normalize(s) {
     if (!catIds.has(k) || !b || typeof b !== 'object') { delete out.budgets[k]; continue; }
     b.subs = b.subs && typeof b.subs === 'object' ? b.subs : {};
   }
+  // Subscriptions that went to a "Subscriptions" subcategory (e.g. under Fun) move to your main Subscriptions category, if you have one.
+  const mainSub = out.categories.find((c) => c.type === 'expense' && !c.parentId && /subscri/i.test(c.name));
+  if (mainSub) for (const r of out.recurring) { const c = out.categories.find((x) => x.id === r.catId); if (r.isSub && c?.parentId && /subscri/i.test(c.name)) r.catId = mainSub.id; }
   return out;
 }
 
@@ -2890,7 +2893,8 @@ function openRecForm(rec, opts = {}) {
     ${editing ? `<div class="btn-row" style="margin-top:10px"><button class="btn secondary" type="button" id="r-skip">Skip next</button>
       <button class="btn danger" type="button" id="r-del">Delete</button></div>` : ''}
   </form>`, (sh) => {
-    const subCat = () => state.categories.find((c) => c.type === 'expense' && /subscri/i.test(c.name))?.id;
+    // A subscription goes to your Subscriptions category: a main category with that name first, then a subcategory.
+    const subCat = () => { const m = state.categories.filter((c) => c.type === 'expense' && /subscri/i.test(c.name)); return (m.find((c) => !c.parentId) || m[0])?.id; };
     const sync = () => {
       const t = r.type, isSub = kind === 'sub';
       $('#r-cat-wrap', sh).hidden = !(t === 'expense' || t === 'income');
