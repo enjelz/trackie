@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.3.0';
+const APP_VERSION = '3.3.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1188,10 +1188,7 @@ function viewAccounts() {
       <button class="btn" data-action="add-account">+ Add an account</button></div>`;
   }
   return `<section class="hero soft"><div class="label">Total across accounts</div><div class="big">${fmt(totalBalance())}</div>
-      <div class="btn-row three" style="margin-top:6px">
-        <button class="btn ghost" data-action="quick" data-type="withdraw">🏧 Withdraw</button>
-        <button class="btn ghost" data-action="quick" data-type="transfer">🔁 Transfer</button>
-        <button class="btn ghost" data-action="add-account">+ Account</button></div></section>
+      <button class="btn ghost" data-action="add-account" style="margin-top:6px">+ Add account</button></section>
     <section class="card list-card">${list.map(row).join('') || '<div class="empty">All accounts are archived</div>'}</section>
     ${archived.length ? `<section class="card list-card"><h2 style="margin-top:12px">Archived</h2>${archived.map(row).join('')}</section>` : ''}`;
 }
