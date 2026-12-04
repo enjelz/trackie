@@ -475,15 +475,16 @@ select.input {
 .calc[data-type="expense"] .calc-val:not(.is-empty) { color: var(--expense); }
 .calc[data-type="income"] .calc-val:not(.is-empty) { color: var(--income); }
 .calc[data-type="withdraw"] .calc-val:not(.is-empty), .calc[data-type="transfer"] .calc-val:not(.is-empty) { color: var(--save); }
-.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
+/* Keys grow with the screen so the pad fills most of the 75% sheet, with Recent peeking below */
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: clamp(6px, 1dvh, 9px); margin-top: 8px; }
 .ck {
-  height: 40px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 19px; font-weight: 700; color: var(--text);
+  height: clamp(44px, 6.6dvh, 62px); border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 21px; font-weight: 700; color: var(--text);
   transition: transform .06s, filter .1s;
 }
 .ck:active { transform: scale(.95); filter: brightness(.94); }
-.ck.op { background: var(--primary-soft); color: var(--primary); font-size: 21px; }
-.ck.fn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 16px; }
-.ck.eq { grid-row: span 2; height: auto; background: var(--btn-bg); color: var(--on-primary); font-size: 23px; }
+.ck.op { background: var(--primary-soft); color: var(--primary); font-size: 23px; }
+.ck.fn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 17px; }
+.ck.eq { grid-row: span 2; height: auto; background: var(--btn-bg); color: var(--on-primary); font-size: 26px; }
 
 /* ---------- Icon picker ---------- */
 .add-cat, .add-inline { position: relative; }
