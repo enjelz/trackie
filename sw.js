@@ -1,6 +1,6 @@
 /* Service worker: makes the app load and work with no internet connection.
    Bump CACHE when you change any app file so phones pick up the new version. */
-const CACHE = 'budget-tracker-v3';
+const CACHE = 'budget-tracker-v4';
 const ASSETS = [
   './',
   './index.html',
@@ -15,7 +15,7 @@ const ASSETS = [
 const FONT_HOSTS = ['fonts.googleapis.com', 'fonts.gstatic.com'];
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS)).then(() => self.skipWaiting()));
+  event.waitUntil(caches.open(CACHE).then((c) => c.addAll(ASSETS.map((u) => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', (event) => {
@@ -51,7 +51,8 @@ self.addEventListener('fetch', (event) => {
     const cache = await caches.open(CACHE);
     const cached = await cache.match(req, { ignoreSearch: true })
       || (req.mode === 'navigate' ? await cache.match('./index.html') : undefined);
-    const network = fetch(req).then((res) => {
+    // no-cache: always ask GitHub for the newest file instead of the browser's 10-minute HTTP cache.
+    const network = fetch(req, { cache: 'no-cache' }).then((res) => {
       if (res && res.ok) cache.put(req, res.clone());
       return res;
     }).catch(() => undefined);

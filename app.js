@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.0.0';
+const APP_VERSION = '3.1.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -525,14 +525,14 @@ function leftoverPrompts() {
 
 /* ---------- Toast ---------- */
 let toastTimer;
-function toast(msg, undo) {
+function toast(msg, undo, label = 'Undo') {
   const el = $('#toast');
-  el.innerHTML = `<span>${esc(msg)}</span>${undo ? '<button type="button" id="toast-undo">Undo</button>' : ''}`;
+  el.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button" id="toast-undo">${esc(label)}</button>` : ''}`;
   el.classList.add('show');
   el.classList.toggle('interactive', !!undo);
   if (undo) $('#toast-undo').onclick = () => { undo(); el.classList.remove('show'); };
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => el.classList.remove('show'), undo ? 5000 : 2400);
+  toastTimer = setTimeout(() => el.classList.remove('show'), undo ? (label === 'Undo' ? 5000 : 15000) : 2400);
 }
 
 /* ---------- Dialog (replaces the browser's confirm/prompt) ---------- */
@@ -1234,6 +1234,12 @@ function viewMore() {
       <button class="btn" data-action="export-json">Export backup (.json)</button>
       <button class="btn secondary" data-action="export-csv">Export spreadsheet (.csv)</button>
       <button class="btn secondary" data-action="import">Restore from backup</button>
+    </section>
+
+    <section class="card">
+      <h2>App version</h2>
+      <div class="setting"><span>Budget Tracker v${APP_VERSION}<small>Updates install by themselves when you're online. Tap here if a new version doesn't show up.</small></span></div>
+      <button class="btn secondary" data-action="force-update">${fx('🔄', '↻')} Update app</button>
     </section>
 
     <section class="card">
@@ -2293,6 +2299,7 @@ document.addEventListener('click', (e) => {
     case 'add-sub': openCatForm(null, { parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
     case 'set-skin': state.settings.skin = el.dataset.skin; save(); applyTheme(); render(); toast(el.dataset.skin === 'orenz' ? 'Orenz theme on. Welcome, Renz.' : 'Angel theme on 🌸'); break;
+    case 'force-update': forceUpdate(); break;
     case 'export-json': exportJSON(); break;
     case 'export-csv': exportCSV(); break;
     case 'import': $('#import-file').click(); break;
@@ -2367,6 +2374,66 @@ if (!state.settings.onboarded) onboarding();
 else if (autoLogged) toast(`${autoLogged} recurring entr${autoLogged === 1 ? 'y' : 'ies'} logged`);
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
+/* ----- Updates -----
+   A new version ships a new sw.js. We check for it every time the app is opened or brought back,
+   and reload as soon as the new version takes over (unless a form is open). */
+let swReg = null;
+let lastUpdateCheck = 0;
+let reloadPending = false;
+function checkForUpdate() {
+  if (!swReg || !navigator.onLine || Date.now() - lastUpdateCheck < 30000) return;
+  lastUpdateCheck = Date.now();
+  swReg.update().catch(() => {});
+}
+function reloadForUpdate() {
+  if (sheetOpen || dialogCancel) {
+    if (reloadPending) return;
+    reloadPending = true;
+    return toast('A new version is ready', () => location.reload(), 'Reload');
+  }
+  location.reload();
+}
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
-  addEventListener('load', () => navigator.serviceWorker.register('./sw.js').catch((err) => console.warn('Service worker failed:', err)));
+  // The very first install also fires controllerchange; only a swap from an older worker means an update.
+  let controller = navigator.serviceWorker.controller;
+  navigator.serviceWorker.addEventListener('controllerchange', () => {
+    const wasUpdate = !!controller;
+    controller = navigator.serviceWorker.controller;
+    if (wasUpdate) reloadForUpdate();
+  });
+  addEventListener('load', () => navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
+    .then((reg) => { swReg = reg; checkForUpdate(); })
+    .catch((err) => console.warn('Service worker failed:', err)));
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) checkForUpdate(); });
+  addEventListener('online', checkForUpdate);
+}
+
+// Manual "Update app": fetch fresh copies of every file, drop the old offline copy, reload.
+// Only the app files are refreshed; your data (localStorage) is never touched.
+const APP_FILES = ['./', './index.html', './styles.css', './app.js', './sw.js', './manifest.webmanifest'];
+async function forceUpdate() {
+  if (!navigator.onLine) return dialog({ icon: '📶', title: 'You’re offline', message: 'Connect to the internet, then tap <b>Update app</b> again.', ok: 'OK', cancel: null });
+  let latest = '';
+  try {
+    const res = await fetch('./app.js', { cache: 'no-store' });
+    latest = ((await res.text()).match(/APP_VERSION = '([^']+)'/) || [])[1] || '';
+  } catch {
+    return dialog({ icon: '📶', title: 'Couldn’t reach the server', message: 'Check your connection and try again.', ok: 'OK', cancel: null });
+  }
+  const newer = latest && latest !== APP_VERSION;
+  const ok = await dialog({
+    icon: newer ? '✨' : '✅',
+    title: newer ? `Version ${latest} is available` : 'You’re up to date',
+    message: newer ? `You have v${APP_VERSION}. Update now? Your data stays safe.`
+      : `You have the latest version (v${APP_VERSION}). You can still reload the app if something looks off.`,
+    ok: newer ? 'Update now' : 'Reload app', cancel: newer ? 'Later' : 'Close',
+  });
+  if (!ok) return;
+  toast('Updating…');
+  try {
+    await Promise.all(APP_FILES.map((u) => fetch(u, { cache: 'reload' }).catch(() => {})));
+    if ('serviceWorker' in navigator) for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister();
+    if ('caches' in window) for (const k of await caches.keys()) await caches.delete(k);
+  } catch { /* reload anyway */ }
+  location.reload();
 }
