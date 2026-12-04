@@ -13,6 +13,20 @@
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="icon" type="image/png" href="icons/icon-192.png">
   <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <script>
+    // Home-screen icon: point the install details at the icon the user chose (or their theme's),
+    // before the browser reads them. Orenz · Navy uses manifest.webmanifest and icons/*.png.
+    (function () {
+      try {
+        var s = (JSON.parse(localStorage.getItem('budget-tracker-v1')) || {}).settings || {};
+        var sk = s.skin === 'orenz' ? 'orenz' : 'angel';
+        var k = s.appIcon || sk + '-' + ((s.palettes || {})[sk] || (sk === 'orenz' ? 'mono' : 'blossom'));
+        if (!/^(angel-(blossom|melon|rose|mocha)|orenz-(mono|graphite|midnight))$/.test(k)) return;
+        document.querySelector('link[rel="manifest"]').href = 'manifests/' + k + '.webmanifest';
+        document.querySelector('link[rel="apple-touch-icon"]').href = 'icons/app/' + k + '/apple-touch-icon.png';
+      } catch (e) {}
+    })();
+  </script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap">

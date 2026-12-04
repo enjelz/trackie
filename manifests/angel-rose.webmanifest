@@ -1,0 +1,21 @@
+{
+  "name": "Trackie",
+  "short_name": "Trackie",
+  "description": "Your money, you Trackie. Track your money with Trackie: spending, budgets, savings, debts and subscriptions, offline.",
+  "id": "./",
+  "start_url": "../",
+  "scope": "../",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#ff4d6d",
+  "theme_color": "#ff4d6d",
+  "categories": ["finance", "productivity"],
+  "icons": [
+    { "src": "../icons/app/angel-rose/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "../icons/app/angel-rose/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "../icons/app/angel-rose/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ],
+  "related_applications": [
+    { "platform": "webapp", "url": "https://enjelz.github.io/budget-tracker/manifests/angel-rose.webmanifest" }
+  ]
+}

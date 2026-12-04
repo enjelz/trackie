@@ -904,3 +904,17 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .pk-day:disabled { opacity: .3; cursor: default; }
 .pk-foot { display: flex; justify-content: flex-end; gap: 8px; padding-top: 8px; border-top: 1px solid var(--border); margin-top: 4px; }
 .app-card .meta { flex: 1; min-width: 0; }
+
+/* App icon picker (More → App icon, and the install pop-up) */
+.ic-group { margin: 6px 0 10px; }
+.ic-group > span { display: block; font-size: 12px; font-weight: 800; color: var(--muted); margin-bottom: 6px; text-align: left; }
+.ic-pick { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; }
+.ic-opt { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 6px 2px; border: 2px solid transparent; border-radius: 14px; background: none; color: var(--text); min-width: 0; }
+.ic-opt.on { border-color: var(--primary); background: var(--primary-soft); }
+.ic-img { width: 46px; height: 46px; border-radius: 12px; overflow: hidden; box-shadow: 0 3px 10px rgba(13, 27, 42, .16); }
+.ic-img .logo-svg, .dlg-app-ic .logo-svg { display: block; width: 100%; height: 100%; }
+.ic-opt small { font-size: 11.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.is-looks { margin-top: 10px; }
+.dlg-app-ic { display: block; width: 58px; height: 58px; border-radius: 15px; overflow: hidden; }
+.dlg .dlg-ic:has(.dlg-app-ic) { background: none; border-radius: 15px; }
+.dlg .is-steps .chip { margin-left: 4px; }

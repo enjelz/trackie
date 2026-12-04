@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.7.1';
+const APP_VERSION = '3.8.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -322,19 +322,19 @@ function palette(sk = skin()) {
 }
 
 /* ---------- Logo colors (follow the theme + palette) ----------
-   Orenz: dark tile, light ring in the palette's colors (Navy is the original melon-on-navy logo).
+   Orenz: dark tile, light ring, both in the palette's own colors.
    Angel: the colors swap: a soft palette-colored tile with a dark ring and "t".
    Keys: tile gradient (bg1, bg2), ring gradient (ring1, ring2), track, t, spark, dot,
    plus splash text colors (tag, sub) and the splash glow. */
 const LOGO_COLORS = {
   orenz: {
-    navy: { bg1: '#24344f', bg2: '#0d1b2a', ring1: '#f8c2b7', ring2: '#e46f6f', track: 'rgba(119,141,169,.28)', t: '#fff4f0', spark: '#f8b1ab', dot: '#f79f9f', tag: '#f8b1ab', sub: '#98a6b8', glow: 'rgba(247,159,159,.16)' },
+    navy: { bg1: '#2c3e57', bg2: '#0d1b2a', ring1: '#e0e1dd', ring2: '#778da9', track: 'rgba(119,141,169,.26)', t: '#f2f3ef', spark: '#c9d1dc', dot: '#a9b8cb', tag: '#e0e1dd', sub: '#98a6b8', glow: 'rgba(169,184,203,.14)' },
     mono: { bg1: '#2c2c2c', bg2: '#0c0c0c', ring1: '#ffffff', ring2: '#a6a6a6', track: 'rgba(255,255,255,.16)', t: '#ffffff', spark: '#e6e6e6', dot: '#c4c4c4', tag: '#e6e6e6', sub: '#8a8a8a', glow: 'rgba(255,255,255,.10)' },
     graphite: { bg1: '#575757', bg2: '#1c1c1c', ring1: '#efefef', ring2: '#9c9c9c', track: 'rgba(255,255,255,.18)', t: '#f4f4f4', spark: '#d6d6d6', dot: '#bcbcbc', tag: '#e0e0e0', sub: '#a0a0a0', glow: 'rgba(255,255,255,.10)' },
     midnight: { bg1: '#2e3540', bg2: '#000816', ring1: '#e8ebf0', ring2: '#8d96a3', track: 'rgba(181,188,198,.22)', t: '#eceef2', spark: '#c9d0da', dot: '#b5bcc6', tag: '#c9d0da', sub: '#8d96a3', glow: 'rgba(201,208,218,.12)' },
   },
   angel: {
-    melon: { bg1: '#f8c2b7', bg2: '#e46f6f', ring1: '#24344f', ring2: '#0d1b2a', track: 'rgba(13,27,42,.16)', t: '#0d1b2a', spark: '#ffffff', dot: '#fff4f0', tag: '#0d1b2a', sub: 'rgba(13,27,42,.68)', glow: 'rgba(255,255,255,.30)' },
+    melon: { bg1: '#f8c2b7', bg2: '#e46f6f', ring1: '#b8665a', ring2: '#7a2f29', track: 'rgba(122,47,41,.16)', t: '#7a2f29', spark: '#ffffff', dot: '#fff4f0', tag: '#7a2f29', sub: 'rgba(122,47,41,.68)', glow: 'rgba(255,255,255,.30)' },
     blossom: { bg1: '#f9b4cf', bg2: '#a98cf0', ring1: '#4a2560', ring2: '#2a1640', track: 'rgba(42,22,64,.16)', t: '#2a1640', spark: '#ffffff', dot: '#fff4fa', tag: '#2a1640', sub: 'rgba(42,22,64,.68)', glow: 'rgba(255,255,255,.30)' },
     rose: { bg1: '#ffb3c1', bg2: '#ff4d6d', ring1: '#800f2f', ring2: '#4d0819', track: 'rgba(77,8,25,.16)', t: '#4d0819', spark: '#ffffff', dot: '#fff2f4', tag: '#4d0819', sub: 'rgba(77,8,25,.68)', glow: 'rgba(255,255,255,.30)' },
     mocha: { bg1: '#f3d7d9', bg2: '#b27b6f', ring1: '#6b4638', ring2: '#3e2a22', track: 'rgba(62,42,34,.16)', t: '#3e2a22', spark: '#ffffff', dot: '#fff7f5', tag: '#3e2a22', sub: 'rgba(62,42,34,.68)', glow: 'rgba(255,255,255,.30)' },
@@ -373,6 +373,34 @@ function applyLogoColors() {
   const link = $('link[rel="icon"]');
   if (link) { link.type = 'image/svg+xml'; link.href = 'data:image/svg+xml,' + encodeURIComponent(logoSVG(c)); }
 }
+/* ---------- Home-screen app icon ----------
+   One icon per palette (icons/app/<key>/, manifests/<key>.webmanifest; Orenz · Navy uses the root
+   manifest.webmanifest). Before installing, the icon follows the theme; once installed it is frozen in
+   settings.appIcon and only changes from More → App icon. index.html picks the same file at load. */
+const iconKeyOf = (sk, palId) => sk + '-' + palId;
+const ICON_KEYS = ['angel', 'orenz'].flatMap((sk) => PALETTES[sk].map((p) => iconKeyOf(sk, p.id)));
+const themeIconKey = () => iconKeyOf(skin(), palette().id);
+const appIconKey = () => (ICON_KEYS.includes(state.settings.appIcon) ? state.settings.appIcon : themeIconKey());
+function iconInfo(key) {
+  const [sk, id] = key.split('-');
+  const p = PALETTES[sk]?.find((x) => x.id === id);
+  return { sk, id, colors: LOGO_COLORS[sk]?.[id], name: `${sk === 'orenz' ? 'Orenz' : 'Angel'} · ${p?.name || id}` };
+}
+function applyAppIcon() {
+  const k = appIconKey();
+  const orig = k === 'orenz-navy';
+  const set = (sel, href) => { const l = $(sel); if (l && l.getAttribute('href') !== href) l.setAttribute('href', href); };
+  set('link[rel="manifest"]', orig ? 'manifest.webmanifest' : `manifests/${k}.webmanifest`);
+  set('link[rel="apple-touch-icon"]', orig ? 'icons/apple-touch-icon.png' : `icons/app/${k}/apple-touch-icon.png`);
+}
+function appIconPicker(current, action = "") {
+  return ['angel', 'orenz'].map((sk) => `<div class="ic-group"><span>${sk === 'orenz' ? 'Orenz' : 'Angel'}</span><div class="ic-pick">
+    ${PALETTES[sk].map((p) => { const k = iconKeyOf(sk, p.id);
+      return `<button type="button" class="ic-opt ${k === current ? 'on' : ''}" data-icon="${k}"${action ? ` data-action="${action}"` : ""} aria-label="${esc(iconInfo(k).name)}" aria-pressed="${k === current}">
+        <span class="ic-img">${logoSVG(LOGO_COLORS[sk][p.id])}</span><small>${esc(p.name)}</small></button>`; }).join('')}
+  </div></div>`).join('');
+}
+
 function applyTheme() {
   const root = document.documentElement;
   root.dataset.skin = skin();
@@ -381,6 +409,7 @@ function applyTheme() {
   const t = state.settings.theme;
   if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
   applyLogoColors();
+  applyAppIcon();
   // Status bar matches the splash while it is up, the theme's color after.
   $('meta[name="theme-color"]').setAttribute('content', $('#splash') ? logoColors().bg2 : isDark() ? pal.bar[1] : pal.bar[0]);
 }
@@ -1517,6 +1546,12 @@ function viewMore() {
         ${palettePicker()}
         <div class="setting" style="margin-top:6px"><span>Appearance</span><select class="input" id="s-theme">
           ${[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
+      ${fold('appicon', 'App icon', `${esc(iconInfo(appIconKey()).name)}${!isInstalled() && !s.appIcon ? ' · matches theme' : ''}`, `
+        <p class="muted small" style="margin-top:0">${isInstalled()
+          ? 'The icon on your home screen. Pick a new one and Trackie will tell you how to swap it.'
+          : 'The icon Trackie gets when you install it. Until you pick one, it matches your theme.'}</p>
+        <div>${appIconPicker(appIconKey(), "set-app-icon")}</div>
+        ${!isInstalled() && s.appIcon ? '<button class="btn secondary" data-action="icon-follow">Match my theme</button>' : ''}`)}
       ${fold('prefs', 'Preferences', `${esc(s.currency)} · week starts ${weekName}`, `
         <div class="setting"><span>Currency</span><select class="input" id="s-currency">${currencyOptions(s.currency)}</select></div>
         <div class="setting"><span>Week starts on</span><select class="input" id="s-week">
@@ -2660,6 +2695,8 @@ document.addEventListener('click', (e) => {
       state.settings.palettes = { ...(state.settings.palettes || {}), [skin()]: el.dataset.id };
       save(); applyTheme(); render(); toast(`${palette().name} colors on`); break;
     }
+    case 'set-app-icon': setAppIcon(el.dataset.icon); break;
+    case 'icon-follow': delete state.settings.appIcon; save(); applyAppIcon(); render(); toast('The app icon matches your theme again'); break;
     case 'set-skin': state.settings.skin = el.dataset.skin; save(); applyTheme(); render(); toast(el.dataset.skin === 'orenz' ? 'Orenz theme on. Welcome, Renz.' : 'Angel theme on 🌸'); break;
     case 'force-update': forceUpdate(); break;
     case 'export-json': exportJSON(); break;
@@ -2767,6 +2804,7 @@ let splashDone = false;
 addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); installEvt = e; offerInstall(); });
 addEventListener('appinstalled', () => {
   installEvt = null;
+  if (!state.settings.appIcon) { state.settings.appIcon = appIconKey(); save(); } // the icon is fixed from now on
   if ($('#install-dlg')) { $('#dialog-root').innerHTML = ''; dialogCancel = null; }
   toast('Trackie is installed. Open it from your home screen');
   if (ui.tab === 'more') render();
@@ -2817,6 +2855,46 @@ function installSteps() {
   if (IS_IOS) return ['Tap the <b>Share</b> button <span class="ib">⬆︎</span> (at the bottom in Safari, top right in Chrome).', 'Scroll down and tap <b>Add to Home Screen</b>.', 'Tap <b>Add</b>.'];
   return ['Tap the browser menu <b>⋮</b> (or <b>≡</b>).', 'Tap <b>Install app</b> or <b>Add to Home screen</b>.', 'Tap <b>Install</b>.'];
 }
+// More → App icon. Not installed yet: just remember it for the install.
+// Installed: Android updates the icon by itself; iPhone needs Trackie removed and added again.
+async function setAppIcon(key) {
+  if (!ICON_KEYS.includes(key)) return;
+  const was = appIconKey();
+  state.settings.appIcon = key;
+  save(); applyAppIcon(); render();
+  const info = iconInfo(key);
+  if (!isInstalled()) return toast(`${info.name} icon set for when you install Trackie`);
+  if (key === was) return;
+  const icon = `<span class="dlg-app-ic">${logoSVG(info.colors)}</span>`;
+  if (!IS_IOS) {
+    return dialog({ icon, title: 'New icon on its way', cancel: '', ok: 'Got it',
+      message: 'Your phone swaps the home-screen icon by itself the next time it checks for app changes, usually within a day of opening Trackie. Chrome may ask you to confirm the new icon. If it still hasn\'t changed after a few days, remove Trackie from your home screen and install it again from Chrome. Your data stays.' });
+  }
+  const link = `${location.origin}${location.pathname}?icon=${key}`;
+  const go = dialog({ icon, title: 'Re-add Trackie for the new icon', cancel: 'Later', ok: 'Export backup',
+    message: `iPhone keeps an app's icon until it is added again, and removing Trackie also removes its data. So:
+      <ol class="is-steps">
+        <li><b>Export a backup</b> first (button below) and save it to Files.</li>
+        <li>Press and hold Trackie on your home screen, then <b>Remove App</b>.</li>
+        <li>Paste this link in <b>Safari</b>: <button type="button" class="chip" id="ic-copy">Copy link</button></li>
+        <li>Tap <b>Share → Add to Home Screen</b>, open the new Trackie and choose <b>Restore from backup</b>.</li>
+      </ol>` });
+  $('#ic-copy')?.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(link); toast('Link copied. Paste it in Safari'); } catch { toast(link); }
+  });
+  if (await go) exportJSON();
+}
+
+// The look picker in the install pop-up: sets the theme, its palette and the app icon in one tap.
+function pickLook(key) {
+  const { sk, id } = iconInfo(key);
+  state.settings.skin = sk;
+  state.settings.palettes = { ...(state.settings.palettes || {}), [sk]: id };
+  state.settings.appIcon = key;
+  save(); applyTheme(); render();
+  $$('#install-dlg .ic-opt').forEach((b) => { const on = b.dataset.icon === key; b.classList.toggle('on', on); b.setAttribute('aria-pressed', on); });
+}
+
 // A centered pop-up (not a sheet) that appears on its own when Trackie is opened in a browser.
 function openInstall() {
   if (isInstalled() || sheetOpen || dialogCancel) return;
@@ -2826,7 +2904,8 @@ function openInstall() {
   root.innerHTML = `<div class="dlg-back"><div class="dlg install-dlg" id="install-dlg" role="alertdialog" aria-modal="true" aria-label="Install Trackie">
     <div class="is-logo">${logoSVG()}</div>
     <h3>Get the Trackie app</h3>
-    <p>Trackie works best installed on your phone: it opens full screen, works offline, and keeps your data on your phone.</p>
+    <p>Trackie works best installed: it opens full screen, works offline, and keeps your data on your phone. First, pick your look. It sets your theme and your home-screen icon.</p>
+    <div class="is-looks">${appIconPicker(appIconKey())}</div>
     ${canPrompt ? '' : `<ol class="is-steps">${installSteps().map((s) => `<li>${s}</li>`).join('')}</ol>`}
     <div class="dlg-btns"><button type="button" class="btn secondary" data-r="0">${canPrompt ? 'Not now' : 'Later'}</button>
       ${canPrompt ? '<button type="button" class="btn" data-r="1">Install</button>' : ''}</div>
@@ -2835,6 +2914,8 @@ function openInstall() {
   const later = () => { localStorage.setItem(INSTALL_SNOOZE_KEY, String(Date.now() + 864e5)); done(); }; // ask again tomorrow
   dialogCancel = later;
   $('.dlg-back', root).addEventListener('click', async (e) => {
+    const look = e.target.closest('[data-icon]');
+    if (look) return pickLook(look.dataset.icon);
     const b = e.target.closest('[data-r]');
     if (!b) { if (e.target.classList.contains('dlg-back')) later(); return; }
     if (b.dataset.r === '0') return later();
@@ -2873,6 +2954,11 @@ function afterSplash() {
 }
 
 /* ===================== START ===================== */
+// App icon: a link from the iPhone re-add steps carries the chosen icon (?icon=…).
+const qIcon = new URLSearchParams(location.search).get('icon');
+if (ICON_KEYS.includes(qIcon) && !isInstalled()) { state.settings.appIcon = qIcon; history.replaceState(null, '', location.pathname); }
+// Once installed, the icon stays put. Installs from before icon choices have the original Orenz · Navy icon.
+if (isInstalled() && !state.settings.appIcon) state.settings.appIcon = IS_IOS ? themeIconKey() : 'orenz-navy';
 applyTheme(); // sets the logo colors before the splash animates
 $('#brand-logo').innerHTML = logoSVG();
 runSplash();
