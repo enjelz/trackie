@@ -1,6 +1,6 @@
 # 🌸 Budget Tracker
 
-A soft, simple budget planner that you install on your phone. You can log spending in seconds, plan weekly or monthly budgets, grow your savings, track who owes who, and never miss a bill.
+A soft, simple budget planner that you install on your phone. You can log spending in seconds, plan weekly or monthly budgets, grow your savings, track who owes who, manage subscriptions, and never miss a bill.
 
 **It works offline, and your data stays on your phone.** There are no accounts, no ads and no tracking.
 
@@ -17,38 +17,42 @@ A soft, simple budget planner that you install on your phone. You can log spendi
 
 ## ✨ Features
 
+### 🎨 Two themes
+- **Angel**: soft pink and lavender. **Orenz**: minimal black, gray and white. Both have light and dark modes.
+- The greeting changes through the day ("Afternoon slay, Angel ✨", "Stay sharp, Renz.").
+
 ### ⚡ Quick logging
-- Tap **+** to log an expense, income or transfer in a few taps. Your recently used categories come first.
-- You can pick a subcategory (for example Food › Dining out), an account and a date. Use **Save & add another** to log several in a row.
+- One-tap **Expense, Income, Withdraw and Transfer** buttons on Home, plus the **+** button.
+- The amount pad is a **calculator** (`1,500 + 500 × 2`). Amounts always show commas and decimals.
+- **Withdraw** moves money from a bank or e-wallet into cash, with an optional ATM fee. If you don't have a Cash account yet, one is created for you.
+- Recently used categories come first. Use **Save & add another** to log several in a row.
 
 ### 👛 Accounts
-- Keep your money in separate places: **cash, e-wallets (GCash, Maya…), bank accounts and credit cards**.
-- Each account has its own balance, and you can move money between them with transfers.
+- Only the accounts you add: **cash, e-wallets (GCash, Maya…), banks and credit cards**, each with its own balance.
 
 ### 💗 Budgets
-- **Weekly or monthly** budgets for each category.
-- A budget is either a **fixed amount** or a **% of your income**.
+- **Weekly or monthly** budgets for each category, as a **fixed amount** or a **% of your income**.
 - **Subcategory brackets** split a budget into smaller limits, such as Groceries 60% and Dining out ₱700 inside Food.
 - Every budget and bracket shows **% used, spent, left, and spendable per day**.
-- **Rollover**: carry unused money into the next period automatically, or **move leftovers** into a savings goal or another budget.
+- **Leftovers**: send unused money **back to your wallet** in one tap, or move it into a savings goal or another budget. A new period always starts at its normal amount.
 
 ### 🐷 Savings goals
 - Name each goal and say **what it's for**, with an optional target amount and date.
 - The app shows your progress and **how much to save each month** to reach the goal on time.
 
 ### 🤝 Owed & Debts
-- Track **money people owe you** and **money you owe**, with due dates.
-- Record partial payments and see what's still left. A record is marked settled once it's fully paid.
+- One card **per person**, with a list of items (🍔 Food, 🎟️ Tickets, 💸 Cash loan…).
+- Record **any partial amount**, either toward the **total** (the oldest items are cleared first) or toward one specific item.
 
-### 🔁 Recurring & planned payments
-- Rent, bills, subscriptions, salary, savings deposits or loan payments, repeating weekly, every 2 weeks, monthly, quarterly or yearly.
+### 📺 Subscriptions & recurring payments
+- Add and remove subscriptions (Netflix, Spotify, iCloud…) and see your monthly and yearly total.
+- Rent, bills, salary, savings deposits or loan payments, repeating weekly, every 2 weeks, monthly, quarterly or yearly.
 - Upcoming payments appear on Home with a one-tap **Paid** button, or they can **log themselves automatically**.
-- Planned bills are already counted in each budget's "spendable" amount.
 
 ### 🎀 Everything else
 - Charts of spending by category and of the last 6 months.
 - Search and filter your activity by type, category, account and month.
-- Your own categories and subcategories, 28 currencies, light and dark mode.
+- Your own categories with an icon picker, 28 currencies, and clear confirmation dialogs with undo.
 - **Backup and restore** (.json) and **export to a spreadsheet** (.csv).
 
 ---
