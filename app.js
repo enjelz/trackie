@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.7.0';
+const APP_VERSION = '3.7.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -149,6 +149,25 @@ function fmt(n, opts = {}) {
   if (v < 0) return '−' + s;
   return s;
 }
+// Amounts in tight boxes (marked data-fit="<number>"): show full decimals when they fit,
+// drop the decimals when they don't, and only as a last resort use the short form (₱1.2M).
+function fmtWhole(n) {
+  try { return new Intl.NumberFormat(undefined, { style: 'currency', currency: state.settings.currency, minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(n); }
+  catch { return fmt(Math.round(n)).replace(/\.\d+$/, ''); }
+}
+function fitMoney(root = document) {
+  root.querySelectorAll('[data-fit]').forEach((el) => {
+    const n = Number(el.dataset.fit) || 0;
+    const tries = [fmt(n), fmtWhole(n), compact(n)];
+    for (const t of tries) {
+      el.textContent = t;
+      if (el.scrollWidth <= el.clientWidth + 1) break;
+    }
+  });
+}
+let fitTimer = 0;
+addEventListener('resize', () => { clearTimeout(fitTimer); fitTimer = setTimeout(() => fitMoney(), 120); });
+document.fonts?.ready.then(() => fitMoney());
 function currencySymbol() {
   try {
     const p = new Intl.NumberFormat(undefined, { style: 'currency', currency: state.settings.currency }).formatToParts(0);
@@ -1018,6 +1037,7 @@ function render() {
   if (lastTab && lastTab !== ui.tab) { view.classList.remove('view-enter'); void view.offsetWidth; view.classList.add('view-enter'); }
   lastTab = ui.tab;
   if (ui.tab === 'activity') bindActivityFilters();
+  fitMoney(view);
 }
 
 function txView(t) {
@@ -1103,9 +1123,9 @@ function viewHome() {
       <span class="bi">${fx('👛', '＋')}</span><span class="bt"><b>Add your first account</b><br>Cash, GCash, bank or credit card — wherever your money lives.</span></button>` : ''}
 
     <section class="tiles">
-      <button class="tile" data-action="go-wallet" data-seg="savings"><span class="tile-ic" style="--c:var(--save)">${ICON_SVG.savings}</span><span class="tl">Savings</span><b>${fmt(saved)}</b></button>
-      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--income)">${ICON_SVG.owed}</span><span class="tl">Owed to you</span><b class="income">${fmt(owed)}</b></button>
-      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--expense)">${ICON_SVG.owe}</span><span class="tl">You owe</span><b class="expense">${fmt(owe)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="savings"><span class="tile-ic" style="--c:var(--save)">${ICON_SVG.savings}</span><span class="tl">Savings</span><b data-fit="${saved}">${fmt(saved)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--income)">${ICON_SVG.owed}</span><span class="tl">Owed to you</span><b class="income" data-fit="${owed}">${fmt(owed)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--expense)">${ICON_SVG.owe}</span><span class="tl">You owe</span><b class="expense" data-fit="${owe}">${fmt(owe)}</b></button>
     </section>
 
     ${leftoverBanners()}
