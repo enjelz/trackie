@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.5.0';
+const APP_VERSION = '3.6.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -308,7 +308,8 @@ function applyTheme() {
   if (pal && pal !== PALETTES[skin()][0]) root.dataset.palette = pal.id; else delete root.dataset.palette;
   const t = state.settings.theme;
   if (t === 'light' || t === 'dark') root.dataset.theme = t; else delete root.dataset.theme;
-  $('meta[name="theme-color"]').setAttribute('content', isDark() ? pal.bar[1] : pal.bar[0]);
+  // Navy status bar while the splash is up, the theme's color after.
+  $('meta[name="theme-color"]').setAttribute('content', $('#splash') ? '#0d1b2a' : isDark() ? pal.bar[1] : pal.bar[0]);
 }
 matchMedia('(prefers-color-scheme: dark)').addEventListener?.('change', () => { applyTheme(); if (!sheetOpen) render(); });
 function chartColor(id, index) {
@@ -817,6 +818,7 @@ function greeting() {
 }
 const TITLES = { activity: 'Activity', budgets: 'Budgets', wallet: 'Wallet', more: 'More' };
 
+let lastTab = '';
 function render() {
   invalidate();
   $('#title').textContent = ui.tab === 'home' ? greeting() : TITLES[ui.tab];
@@ -824,7 +826,11 @@ function render() {
     ? new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' }) : '';
   $$('.tabbar button').forEach((b) => b.classList.toggle('active', b.dataset.tab === ui.tab));
   document.body.classList.toggle('no-fab', ui.tab === 'more');
-  $('#view').innerHTML = { home: viewHome, activity: viewActivity, budgets: viewBudgets, wallet: viewWallet, more: viewMore }[ui.tab]();
+  const view = $('#view');
+  view.innerHTML = { home: viewHome, activity: viewActivity, budgets: viewBudgets, wallet: viewWallet, more: viewMore }[ui.tab]();
+  // Slide the page in when switching tabs (not on every re-render)
+  if (lastTab && lastTab !== ui.tab) { view.classList.remove('view-enter'); void view.offsetWidth; view.classList.add('view-enter'); }
+  lastTab = ui.tab;
   if (ui.tab === 'activity') bindActivityFilters();
 }
 
@@ -875,6 +881,13 @@ const QA_ICONS = {
   withdraw: '<svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="10" rx="2"/><path d="M12 11v9M8.5 16.5 12 20l3.5-3.5"/></svg>',
   transfer: '<svg viewBox="0 0 24 24"><path d="M4 8h14l-3-3M20 16H6l3 3"/></svg>',
 };
+// Line icons for savings and debts (replace the old 🐷 💌 🧾 emoji)
+const ICON_SVG = {
+  savings: '<svg viewBox="0 0 24 24"><path d="M19 9.5c0-.9-.4-1.7-1-2.3V4.5l-2.4 1.6A8.7 8.7 0 0 0 12 5.5c-4.4 0-8 2.8-8 6.3 0 1.9 1 3.6 2.6 4.7V19h3v-1.3c.8.2 1.6.3 2.4.3s1.6-.1 2.4-.3V19h3v-2.5c.9-.6 1.6-1.4 2-2.3H21v-3.7h-1.6c-.1-.4-.3-.7-.4-1z"/><path d="M10 9h3"/><circle cx="16" cy="11" r=".6"/></svg>',
+  owed: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M21.5 9.5h-5.5M18.5 6.8 15.8 9.5l2.7 2.7"/></svg>',
+  owe: '<svg viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.2"/><path d="M3 19.5c0-3.3 2.7-6 6-6s6 2.7 6 6"/><path d="M15.5 9.5H21M18.3 6.8 21 9.5l-2.7 2.7"/></svg>',
+};
+const hIcon = (k, color) => `<span class="h-ic" style="--c:${color}">${ICON_SVG[k]}</span>`;
 
 /* ===================== HOME ===================== */
 function viewHome() {
@@ -904,9 +917,9 @@ function viewHome() {
       <span class="bi">${fx('👛', '＋')}</span><span class="bt"><b>Add your first account</b><br>Cash, GCash, bank or credit card — wherever your money lives.</span></button>` : ''}
 
     <section class="tiles">
-      <button class="tile" data-action="go-wallet" data-seg="savings"><span class="ti">🐷</span><span class="tl">Savings</span><b>${fmt(saved)}</b></button>
-      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="ti">💌</span><span class="tl">Owed to you</span><b class="income">${fmt(owed)}</b></button>
-      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="ti">🧾</span><span class="tl">You owe</span><b class="expense">${fmt(owe)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="savings"><span class="tile-ic" style="--c:var(--save)">${ICON_SVG.savings}</span><span class="tl">Savings</span><b>${fmt(saved)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--income)">${ICON_SVG.owed}</span><span class="tl">Owed to you</span><b class="income">${fmt(owed)}</b></button>
+      <button class="tile" data-action="go-wallet" data-seg="debts"><span class="tile-ic" style="--c:var(--expense)">${ICON_SVG.owe}</span><span class="tl">You owe</span><b class="expense">${fmt(owe)}</b></button>
     </section>
 
     ${leftoverBanners()}
@@ -1231,7 +1244,7 @@ function viewDebts() {
       .sort((a, b) => (debtLeft(a) === 0) - (debtLeft(b) === 0) || (debtNextDue(a) || '9999').localeCompare(debtNextDue(b) || '9999'));
     const total = sum(list, debtLeft);
     return `<section class="card">
-      <div class="card-head"><h2>${kind === 'owed' ? '💌 Owed to me' : '🧾 I owe'}</h2><b class="${kind === 'owed' ? 'income' : 'expense'}">${fmt(total)}</b></div>
+      <div class="card-head"><h2>${kind === 'owed' ? `${hIcon('owed', 'var(--income)')}Owed to me` : `${hIcon('owe', 'var(--expense)')}I owe`}</h2><b class="${kind === 'owed' ? 'income' : 'expense'}">${fmt(total)}</b></div>
       ${list.length ? list.map((d) => {
         const left = debtLeft(d), paid = debtPaid(d), tot = debtTotal(d);
         const items = debtItems(d);
@@ -1275,45 +1288,47 @@ function recEntryCards() {
 }
 
 /* ===================== MORE ===================== */
+// More: app/version card on top (Update app always one tap away), then folded sections.
+const moreOpen = {};
+document.addEventListener('toggle', (e) => { if (e.target.matches?.('details.fold')) moreOpen[e.target.dataset.k] = e.target.open; }, true);
+const CHEVRON = '<svg class="fold-chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+function fold(k, title, summary, body) {
+  return `<details class="fold" data-k="${k}" ${moreOpen[k] ? 'open' : ''}>
+    <summary><span class="fold-t"><b>${title}</b><small>${summary}</small></span>${CHEVRON}</summary>
+    <div class="fold-body">${body}</div></details>`;
+}
 function viewMore() {
   const s = state.settings;
+  const themeName = { system: 'Match phone', light: 'Light', dark: 'Dark' }[s.theme] || 'Match phone';
+  const weekName = { 1: 'Monday', 0: 'Sunday', 6: 'Saturday' }[Number(s.weekStart)] || 'Monday';
   return `
-    <section class="card">
-      <h2>Theme</h2>
-      ${skinPicker(s.skin, 'set-skin')}
-      ${palettePicker()}
-      <div class="setting" style="margin-top:6px"><span>Appearance</span><select class="input" id="s-theme">
-        ${[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+    <section class="card app-card">
+      <img src="icons/icon-192.png" alt="" width="46" height="46">
+      <span class="meta"><span class="t">Trackie</span><span class="s">Version ${APP_VERSION}</span></span>
+      <button class="btn small-btn" data-action="force-update">Update app</button>
     </section>
 
-    <section class="card">
-      <h2>Preferences</h2>
-      <div class="setting"><span>Currency</span><select class="input" id="s-currency">${currencyOptions(s.currency)}</select></div>
-      <div class="setting"><span>Week starts on</span><select class="input" id="s-week">
-        ${[[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => `<option value="${v}" ${Number(s.weekStart) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
-      <div class="setting"><span>Expected monthly income<small>Used for % budgets</small></span>
-        <button class="chip" data-action="income-basis">${s.expectedIncome > 0 ? fmt(s.expectedIncome) : 'Not set'}</button></div>
+    <section class="card fold-card">
+      ${fold('theme', 'Theme', `${s.skin === 'orenz' ? 'Orenz' : 'Angel'} · ${esc(palette().name)} · ${themeName}`, `
+        ${skinPicker(s.skin, 'set-skin')}
+        ${palettePicker()}
+        <div class="setting" style="margin-top:6px"><span>Appearance</span><select class="input" id="s-theme">
+          ${[['system', 'Match phone'], ['light', 'Light'], ['dark', 'Dark']].map(([v, l]) => `<option value="${v}" ${s.theme === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>`)}
+      ${fold('prefs', 'Preferences', `${esc(s.currency)} · week starts ${weekName}`, `
+        <div class="setting"><span>Currency</span><select class="input" id="s-currency">${currencyOptions(s.currency)}</select></div>
+        <div class="setting"><span>Week starts on</span><select class="input" id="s-week">
+          ${[[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => `<option value="${v}" ${Number(s.weekStart) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="setting"><span>Expected monthly income<small>Used for % budgets</small></span>
+          <button class="chip" data-action="income-basis">${s.expectedIncome > 0 ? fmt(s.expectedIncome) : 'Not set'}</button></div>`)}
+      ${fold('backup', 'Backup & restore', 'Save a copy of your data', `
+        <p class="muted small" style="margin-top:0">Your data lives only on this phone. Export a backup now and then (e.g. to Google Drive).</p>
+        <button class="btn" data-action="export-json">Export backup (.json)</button>
+        <button class="btn secondary" data-action="export-csv">Export spreadsheet (.csv)</button>
+        <button class="btn secondary" data-action="import">Restore from backup</button>`)}
+      ${fold('danger', 'Reset', 'Delete everything on this phone', `
+        <button class="btn danger" data-action="reset">Delete all data</button>`)}
     </section>
-
-    <section class="card">
-      <h2>Backup</h2>
-      <p class="muted small" style="margin-top:0">Your data lives only on this phone. Export a backup now and then (e.g. to Google Drive).</p>
-      <button class="btn" data-action="export-json">Export backup (.json)</button>
-      <button class="btn secondary" data-action="export-csv">Export spreadsheet (.csv)</button>
-      <button class="btn secondary" data-action="import">Restore from backup</button>
-    </section>
-
-    <section class="card">
-      <h2>App version</h2>
-      <div class="setting"><span>Trackie v${APP_VERSION}<small>Updates install by themselves when you're online. Tap here if a new version doesn't show up.</small></span></div>
-      <button class="btn secondary" data-action="force-update">${fx('🔄', '↻')} Update app</button>
-    </section>
-
-    <section class="card">
-      <h2>Danger zone</h2>
-      <button class="btn danger" data-action="reset">Delete all data</button>
-    </section>
-    <p class="muted small center">Trackie v${APP_VERSION} · ${state.transactions.length} entries</p>`;
+    <p class="muted small center">Your money, you Trackie. · ${state.transactions.length} entries</p>`;
 }
 function skinPicker(current, action) {
   // Each card previews the palette currently chosen for that theme.
@@ -1993,7 +2008,7 @@ function openDebtDetail(id) {
   const items = debtItems(d);
   const tx = sortTx(state.transactions.filter((t) => t.type === 'debt' && t.debtId === id));
   const owed = d.kind === 'owed';
-  openSheet(`${owed ? '💌' : '🧾'} ${d.person}`, `
+  openSheet(d.person, `
     <div class="ring-row">${ring(tot ? (paid / tot) * 100 : 0)}
       <div class="ring-stats"><div><span class="muted small">${owed ? 'Still owes you' : 'You still owe'}</span>
         <b style="font-size:26px" class="${owed ? 'income' : 'expense'}">${fmt(left)}</b></div>
@@ -2368,8 +2383,9 @@ function importJSON(file) {
 
 /* ----- Onboarding ----- */
 function onboarding() {
-  openSheet('Welcome', `
-    <p class="muted" style="margin-top:-4px">Log spending in seconds, plan budgets, grow savings and keep track of who owes who.
+  openSheet('Welcome to Trackie', `
+    <p style="margin:-6px 0 4px;font-weight:800;color:var(--primary)">Your money, you Trackie.</p>
+    <p class="muted" style="margin-top:0">Log spending in seconds, plan budgets, grow savings and keep track of who owes who.
       Everything stays on this phone and works offline.</p>
     <div class="field"><span>Pick your theme</span>${skinPicker(state.settings.skin, 'onb-skin')}</div>
     <label class="field"><span>Which currency do you use?</span><select class="input" id="o-currency">${currencyOptions(state.settings.currency)}</select></label>
@@ -2508,7 +2524,30 @@ document.addEventListener('visibilitychange', () => {
   if (n) toast(`${n} recurring entr${n === 1 ? 'y' : 'ies'} logged`);
 });
 
+/* ----- Splash: intro animation on every launch, then the app slides in. Tap to skip. ----- */
+function runSplash() {
+  const splash = $('#splash');
+  if (!splash) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let gone = false;
+  const hide = () => {
+    if (gone) return;
+    gone = true;
+    splash.classList.add('out');
+    document.body.classList.add('app-in');
+    setTimeout(() => {
+      splash.remove();
+      document.body.classList.remove('splashing');
+      applyTheme();
+      setTimeout(() => document.body.classList.remove('app-in'), 700);
+    }, reduce ? 0 : 480);
+  };
+  splash.addEventListener('click', hide);
+  setTimeout(hide, reduce ? 500 : 1700);
+}
+
 /* ===================== START ===================== */
+runSplash();
 applyTheme();
 save(); // persist any data migration right away
 const autoLogged = processRecurring();

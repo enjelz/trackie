@@ -5,7 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <title>Trackie</title>
   <meta name="description" content="Trackie: a cute, offline budget tracker for spending, budgets, savings, debts and subscriptions.">
-  <meta name="theme-color" content="#fff7f9">
+  <meta name="theme-color" content="#0d1b2a">
   <meta name="mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-title" content="Trackie">
@@ -18,11 +18,38 @@
   <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Nunito:wght@400;600;700;800&display=swap">
   <link rel="stylesheet" href="styles.css">
 </head>
-<body>
+<body class="splashing">
+  <!-- Splash: shown on every launch, removed by app.js after the intro animation (tap to skip). -->
+  <div id="splash" aria-hidden="true">
+    <div class="sp-center">
+      <svg class="sp-logo" viewBox="0 0 100 100">
+        <defs>
+          <linearGradient id="sp-melon" x1="0" y1="0" x2="1" y2="1">
+            <stop offset="0" stop-color="#f8c2b7"/><stop offset="1" stop-color="#e46f6f"/>
+          </linearGradient>
+        </defs>
+        <circle class="sp-track" cx="50" cy="50" r="34"/>
+        <circle class="sp-ring" cx="50" cy="50" r="34" transform="rotate(-18 50 50)"/>
+        <path class="sp-spark" d="M68.5 13.5 Q68.5 21.5 76.5 21.5 Q68.5 21.5 68.5 29.5 Q68.5 21.5 60.5 21.5 Q68.5 21.5 68.5 13.5 Z"/>
+        <g class="sp-t">
+          <path d="M47.6 34 V56.8 C47.6 64.6 54.1 64.6 60.5 60.9"/>
+          <path d="M38.4 44.2 H58.8"/>
+        </g>
+        <circle class="sp-dot" cx="60.8" cy="54" r="2.6"/>
+      </svg>
+      <div class="sp-word"><span>T</span><span>r</span><span>a</span><span>c</span><span>k</span><span>i</span><span>e</span></div>
+      <p class="sp-tag">Your money, you Trackie.</p>
+      <p class="sp-sub">Track your money with Trackie.</p>
+    </div>
+  </div>
+
   <header class="topbar">
-    <div class="inner">
-      <h1 id="title">Home</h1>
-      <p id="subtitle"></p>
+    <div class="inner brand-row">
+      <img class="brand-logo" src="icons/icon-192.png" alt="Trackie" width="40" height="40">
+      <div class="brand-text">
+        <h1 id="title">Home</h1>
+        <p id="subtitle"></p>
+      </div>
     </div>
   </header>
 

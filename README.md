@@ -2,7 +2,7 @@
 
 <h1 align="center">Trackie</h1>
 
-<p align="center"><i>Your cute little money tracker.</i></p>
+<p align="center"><b>Your money, you Trackie.</b><br><i>Track your money with Trackie.</i></p>
 
 Trackie is a soft, simple budget planner that you install on your phone. You can log spending in seconds, plan weekly or monthly budgets, grow your savings, track who owes who, manage subscriptions, and never miss a bill.
 
