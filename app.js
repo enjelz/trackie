@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.14.0';
+const APP_VERSION = '3.14.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1486,10 +1486,6 @@ function movedSummary(st) {
 function viewBudgets() {
   const ids = budgetIds();
   const stats = ids.map(currentStats);
-  const totalAvail = sum(stats, (s) => s.available);
-  const totalSpent = sum(stats, (s) => s.spent);
-  const totalLeft = round2(totalAvail - totalSpent);
-  const totalPct = totalAvail > 0 ? (totalSpent / totalAvail) * 100 : 0;
   const unbudgeted = groupsOf('expense').filter((g) => !state.budgets[g.id] && g.id !== FREE);
   const usesPct = ids.some((id) => state.budgets[id].mode === 'percent');
   const basis = incomeBasis(monthOf(todayISO()));
@@ -1523,23 +1519,22 @@ function viewBudgets() {
       </span></button>`;
   };
 
+  // The top of the page is Free spend: each budget's own "left" is in the list below.
   const fs = currentStats(FREE);
   const noAcc = !state.accounts.length;
-  const freeRow = `<button class="free-row" data-action="free-detail">
-      <span class="fr-ic">🎈</span>
-      <span class="fr-t"><span>${fs.left >= 0 ? 'Free to spend' : 'Free spend is short'}</span>
-        <span class="small">${noAcc ? 'Add an account in Wallet' : fs.left > 0 && fs.daysLeft > 1 ? `${fmt(fs.perDay)} a day` : fs.left < 0 ? 'Your budgets need more than your wallet has' : 'Not in any budget'}</span></span>
-      <b class="${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</b>
-      <span class="fr-chev">›</span></button>`;
+  const mon = esc(monthLabel(fs.p.key, 'long').split(' ')[0]);
+  const days = fs.daysLeft > 1 ? `${fs.daysLeft} days left` : fs.daysLeft ? 'last day of the month' : '';
+  const sub = noAcc ? 'Add an account in Wallet so Trackie knows how much you have.'
+    : fs.left < 0 ? `Your budgets need ${fmt(-fs.left)} more than your wallet has.`
+    : fs.left > 0 && fs.daysLeft > 1 ? `${fmt(fs.perDay)} a day · ${days}` : days;
 
   return `
-    <section class="hero soft bh">
-      ${ids.length ? `<div class="label">Left in your budgets</div>
-        <div class="big">${fmt(totalLeft)}</div>
-        ${bar(totalPct, pctClass(totalPct))}
-        <div class="small bh-sub">${fmt(totalSpent)} of ${fmt(totalAvail)} spent · ${(() => { const p = periodOf("monthly", todayISO()); const d = daysBetween(todayISO(), p.end) + 1; return d > 1 ? `${d} days left` : "last day"; })()}</div>` : ''}
-      ${freeRow}
-    </section>
+    <button class="hero soft bh" data-action="free-detail">
+      <div class="label">🎈 ${fs.left < 0 ? 'Free spend is short' : 'Free to spend'}<span class="bh-chev">›</span></div>
+      <div class="big ${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</div>
+      ${sub ? `<div class="small bh-sub">${sub}</div>` : ''}
+      ${fs.spent > 0 ? `<div class="small bh-sub dim">${fmt(fs.spent)} spent freely in ${mon}</div>` : ''}
+    </button>
     ${leftoverBanners()}
     ${tip ? tipsHTML([tip], 'recent') : ''}
 

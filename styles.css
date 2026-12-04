@@ -946,17 +946,13 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .hero .sub { font-size: 13px; font-weight: 700; opacity: .9; margin: -8px 0 12px; }
 
 /* Budgets tab: one summary, one list */
-.bh .bar { margin-top: 2px; }
-.bh-sub { margin-top: 8px; opacity: .8; }
-.bh .label + .big { margin-bottom: 10px; }
-.free-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: inherit; background: color-mix(in srgb, currentColor 7%, transparent);
-  border: 0; border-radius: var(--radius-sm); padding: 10px 12px; }
-.bh .label ~ .free-row { margin-top: 14px; }
-.fr-ic { font-size: 20px; }
-.fr-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 800; font-size: 14px; }
-.fr-t .small { font-weight: 600; opacity: .75; }
-.free-row b { font-size: 17px; white-space: nowrap; }
-.fr-chev { font-size: 20px; opacity: .5; margin-left: -2px; }
+.bh { display: block; width: 100%; text-align: left; font: inherit; cursor: pointer; }
+.bh .label { display: flex; align-items: center; gap: 6px; }
+.bh-chev { margin-left: auto; font-size: 26px; line-height: 1; opacity: .5; }
+.bh .big { margin-bottom: 4px; }
+.bh .big.expense { color: var(--expense); }
+.bh-sub { margin-top: 4px; font-weight: 700; opacity: .85; }
+.bh-sub.dim { font-weight: 600; opacity: .65; }
 .sec-head { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 4px 8px; }
 .sec-head h2 { margin: 0; font-size: 14px; font-weight: 800; color: var(--muted); }
 [data-skin="orenz"] .sec-head h2 { font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .08em; }
