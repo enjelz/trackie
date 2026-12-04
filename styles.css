@@ -470,6 +470,7 @@ select.input {
   display: flex; flex-direction: column; justify-content: flex-end; border: 1px solid var(--border); overflow: hidden;
 }
 .calc-expr { font-size: 13px; color: var(--muted); font-weight: 700; height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; direction: rtl; font-variant-numeric: tabular-nums; }
+.calc-expr > span { unicode-bidi: isolate; direction: ltr; }
 .calc-val { font-size: var(--calc-fs, 30px); font-weight: 800; height: 37px; line-height: 37px; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: var(--text); }
 .calc-val.is-empty { color: var(--muted); opacity: .6; }
 .calc[data-type="expense"] .calc-val:not(.is-empty) { color: var(--expense); }

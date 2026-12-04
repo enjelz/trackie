@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.19.0';
+const APP_VERSION = '3.19.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1082,7 +1082,8 @@ function calcRender(el) {
   const hasOp = /[+−×÷]/.test(expr.replace(/^−/, ''));
   const v = calcEval(expr);
   const show = (n) => (pct ? `${groupNum(String(n))}%` : `${currencySymbol()} ${groupNum(Number(n).toFixed(2))}`);
-  $('.calc-expr', el).textContent = hasOp ? pretty : '';
+  // The line is right-to-left only so a long sum is cut on the left; the sum itself reads left to right.
+  $('.calc-expr', el).innerHTML = hasOp ? `<span dir="ltr">${esc(pretty)}</span>` : '';
   $('.calc-val', el).textContent = v === null ? 'Can’t divide by 0' : hasOp ? '= ' + show(v) : expr ? (pct ? pretty + '%' : `${currencySymbol()} ${pretty}`) : show(0);
   $('.calc-val', el).classList.toggle('is-empty', !expr);
   const len = $('.calc-val', el).textContent.length;
