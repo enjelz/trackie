@@ -529,7 +529,7 @@ select.input {
 .sub-row .bar { grid-column: 1 / -1; height: 6px; }
 .sub-row .sn { font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-row .sv { font-variant-numeric: tabular-nums; text-align: right; font-size: 12.5px; }
-.sub-alloc { display: grid; grid-template-columns: 1fr 104px 66px; gap: 8px; align-items: center; margin-bottom: 8px; }
+.sub-alloc { display: grid; grid-template-columns: 1fr 96px 60px 30px; gap: 6px; align-items: center; margin-bottom: 8px; }
 .sub-alloc .sn { font-size: 14px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sub-alloc .input { padding: 9px 10px; }
 .add-inline { display: grid; grid-template-columns: 56px 1fr auto; gap: 8px; align-items: center; margin-top: 4px; }
@@ -991,8 +991,6 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 /* Budgets list: categories without a budget, and press-and-hold */
 .bl-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .15s, background .15s; }
 .bl-row.pressing { transform: scale(.985); background: color-mix(in srgb, var(--primary) 6%, transparent); border-radius: 12px; }
-.bl-row.bare .bl-main { gap: 2px; justify-content: center; }
-.bl-set { font-size: 12.5px; font-weight: 800; color: var(--primary); }
 .bl-hint { margin: -4px 0 10px; font-size: 11.5px; }
 .ca-list { display: flex; flex-direction: column; gap: 4px; padding-bottom: 6px; }
 .ca-opt { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 13px 12px; border: 0; border-radius: 12px;
@@ -1003,3 +1001,12 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .b-segs .seg { margin: 0; }
 .b-segs .seg button { padding-left: 4px; padding-right: 4px; font-size: 13px; }
 .b-amount { margin-bottom: 6px; }
+
+/* Subcategories: rename (tap the name) and remove (✕) */
+.sub-alloc .sn { text-align: left; color: var(--text); background: none; border: 0; padding: 6px 0; font: inherit; font-size: 14px; font-weight: 700; min-width: 0; }
+.sn-ed { color: var(--muted); font-size: 12px; margin-left: 2px; }
+.sub-x { width: 30px; height: 30px; border-radius: 50%; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted);
+  font-size: 12px; font-weight: 800; display: grid; place-items: center; padding: 0; flex: none; }
+.sub-x:active { color: var(--expense); border-color: var(--expense); }
+.cs-pk .cs-group { font-size: 11.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); margin: 4px 2px 8px; }
+.cs-pk .cs-chips .chips + .cs-group { margin-top: 16px; }

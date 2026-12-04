@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.15.1';
+const APP_VERSION = '3.16.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1519,14 +1519,6 @@ function viewBudgets() {
       </span></button>`;
   };
 
-  // A category without a budget sits in the same list, waiting for a limit.
-  const bare = (g) => {
-    const sp = spentBetween(monthOf(todayISO()) + '-01', todayISO(), (t) => groupId(t.catId) === g.id);
-    return `<button class="bl-row bare" data-action="edit-budget" data-id="${g.id}">
-      <span class="ic sm" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
-      <span class="bl-main"><span class="bl-line"><b class="bl-name">${esc(g.name)}</b><span class="bl-set">Set budget</span></span>
-        <span class="muted small">${sp ? `${fmt(sp)} this month, from Free spend` : 'No budget yet'}</span></span></button>`;
-  };
 
   // The top of the page is Free spend: what's in your wallet that no budget is holding.
   const fs = currentStats(FREE);
@@ -1555,8 +1547,8 @@ function viewBudgets() {
     ${leftoverBanners()}
     ${tip ? tipsHTML([tip], 'recent') : ''}
 
-    ${ids.length || unbudgeted.length ? `<div class="sec-head"><h2>Your budgets</h2><button class="link" data-action="add-budget-cat">+ Add category</button></div>
-      <section class="card bl">${stats.map(row).join('')}${unbudgeted.map(bare).join('')}</section>
+    ${ids.length ? `<div class="sec-head"><h2>Your budgets</h2><button class="link" data-action="add-budget-cat">+ Add category</button></div>
+      <section class="card bl">${stats.map(row).join("")}</section>
       <p class="muted small center bl-hint">Tap a category to see it · press and hold to edit or delete it</p>
       ${usesPct ? `<button class="link small pct-note" data-action="income-basis">% budgets use ${basis.source === 'expected' ? 'your expected income' : 'income logged this month'} (${fmt(basis.amount)}) · Change</button>` : ''}`
     : `<section class="card empty">
@@ -1568,7 +1560,7 @@ function viewBudgets() {
 }
 // Add categories, then set a budget for each new one in turn.
 function addBudgetCategories() {
-  openCatSuggest({ type: 'expense', onDone: (ids) => { const q = ids.filter((id) => id && !state.budgets[id]); if (q.length) openBudgetForm(q[0], { queue: q.slice(1), fresh: true }); } });
+  openCatSuggest({ type: 'expense', existing: true, onDone: (ids) => { const q = ids.filter((id) => id && !state.budgets[id]); if (q.length) openBudgetForm(q[0], { queue: q.slice(1), fresh: true }); } });
 }
 /* Press and hold a category on Budgets: edit, subcategories, budget, delete. */
 function openCatActions(gid) {
@@ -1576,7 +1568,7 @@ function openCatActions(gid) {
   const has = !!state.budgets[gid];
   openPickerLayer(`${c.icon} ${c.name}`, `<div class="ca-list">
       <button type="button" class="ca-opt" data-ca="edit">✏️ <span>Edit name, icon & budget</span></button>
-      <button type="button" class="ca-opt" data-ca="subs">🏷️ <span>Add subcategories</span></button>
+      <button type="button" class="ca-opt" data-ca="subs">🏷️ <span>Subcategories${childrenOf(gid).length ? ` (${childrenOf(gid).length})` : ''}</span></button>
       ${has ? '<button type="button" class="ca-opt" data-ca="unbudget">⏸️ <span>Remove the budget, keep the category</span></button>' : ''}
       <button type="button" class="ca-opt danger" data-ca="delete">🗑️ <span>Delete category</span></button></div>`, (pk, close) => {
     pk.addEventListener('click', async (e) => {
@@ -1584,7 +1576,7 @@ function openCatActions(gid) {
       close();
       const a = b.dataset.ca;
       if (a === 'edit') openBudgetForm(gid);
-      if (a === 'subs') openCatSuggest({ parentId: gid });
+      if (a === 'subs') childrenOf(gid).length ? openSubManager(gid) : openCatSuggest({ parentId: gid, onDone: () => openSubManager(gid) });
       if (a === 'delete') deleteCategory(c);
       if (a === 'unbudget') {
         if (!await confirmDelete(`Remove the ${c.name} budget?`, 'The category and your spending history stay. Its spending comes out of Free spend.', 'Remove')) return;
@@ -2226,10 +2218,11 @@ function openBudgetForm(gid, opts = {}) {
   const subsHtml = () => childrenOf(gid).map((s) => {
     const sv = b.subs[s.id] || { mode: 'fixed', value: '' };
     return `<div class="sub-alloc" data-sub="${s.id}">
-      <span class="sn">${esc(s.icon)} ${esc(s.name)}</span>
+      <button type="button" class="sn plain" data-subedit="${s.id}" aria-label="Rename ${esc(s.name)}">${esc(s.icon)} ${esc(s.name)} <span class="sn-ed">✎</span></button>
       <input class="input money" type="text" inputmode="decimal" placeholder="—" value="${Number(sv.value) ? groupNum(String(sv.value)) : ''}" data-sv>
       <select class="input" data-sm aria-label="Amount or percent"><option value="fixed" ${sv.mode !== 'percent' ? 'selected' : ''}>${esc(currencySymbol())}</option>
-        <option value="percent" ${sv.mode === 'percent' ? 'selected' : ''}>%</option></select></div>`;
+        <option value="percent" ${sv.mode === 'percent' ? 'selected' : ''}>%</option></select>
+      <button type="button" class="sub-x" data-subdel="${s.id}" aria-label="Remove ${esc(s.name)}">✕</button></div>`;
   }).join('');
 
   // After adding categories, each new one gets its budget in turn (opts.queue holds the rest).
@@ -2330,6 +2323,16 @@ function openBudgetForm(gid, opts = {}) {
     };
     drawSugg();
     sh.addEventListener('click', (e) => { const s = e.target.closest('[data-subsugg]'); if (s) addSub(s.dataset.subsugg, s.dataset.ic); });
+    // Rename or remove a subcategory without leaving the form (typed amounts are kept).
+    const redrawSubs = () => { $('#b-subs', sh).innerHTML = subsHtml() || '<div class="muted small">No subcategories yet.</div>'; drawSugg(); preview(); };
+    sh.addEventListener('click', async (e) => {
+      const ed = e.target.closest('[data-subedit]'), del = e.target.closest('[data-subdel]');
+      if (!ed && !del) return;
+      readSubs();
+      const sub = catById((ed || del).dataset.subedit || (ed || del).dataset.subdel); if (!sub) return;
+      if (ed) { if (await renameCategory(sub)) { save(); render(); redrawSubs(); } }
+      else deleteCategory(sub, (msg) => { delete b.subs[sub.id]; save(); render(); redrawSubs(); toast(msg); });
+    });
     $('#b-addsub', sh).addEventListener('click', () => {
       const name = $('#b-newsub', sh).value.trim();
       if (!name) return toast('Type a subcategory name');
@@ -3064,36 +3067,43 @@ function addCategory(name, icon, type, parentId = null) {
 }
 /* The add panel (it opens above any sheet). multi: tap several suggestions, then "Add".
    single: one tap adds and closes (used inside Quick add). onDone(ids) runs after adding. */
-function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDone = null } = {}) {
+/* existing: also offer the categories you already have that don't have a budget yet (Budgets → + Add category). */
+function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDone = null, existing = false } = {}) {
   const parent = parentId ? catById(parentId) : null;
   const t = parent ? parent.type : type;
   const have = new Set((parent ? childrenOf(parent.id) : groupsOf(t)).map((c) => c.name.toLowerCase()));
   const sugg = catSuggestions(t, parent).filter(([n]) => !have.has(n.toLowerCase()));
+  const mine = existing && !parent ? groupsOf(t).filter((g) => g.id !== FREE && !state.budgets[g.id]) : [];
   const title = parent ? `Subcategories for ${parent.name}` : `Add ${t === 'income' ? 'income' : 'spending'} categories`;
-  const picked = new Set();
+  const picked = new Set(); // 's<i>' = a suggestion, 'x:<id>' = one you already have
+  const any = sugg.length || mine.length;
+  const ids = () => [...picked].map((k) => (k.startsWith('x:') ? k.slice(2) : addCategory(sugg[k.slice(1)][0], sugg[k.slice(1)][1], t, parentId)));
   openPickerLayer(title, `
-    <p class="muted small cs-lead">${sugg.length ? (multi ? 'Tap the ones you use' : 'Tap one to add it') : 'No suggestions here'}${sugg.length ? ', or type your own.' : '. Type your own.'}</p>
-    ${sugg.length ? `<div class="chips cs-chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-s="${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+    <p class="muted small cs-lead">${any ? (multi ? 'Tap the ones you use' : 'Tap one to add it') : 'No suggestions here'}${any ? ', or type your own.' : '. Type your own.'}</p>
+    <div class="cs-chips">
+      ${mine.length ? `<div class="cs-group">Yours, without a budget yet</div><div class="chips">${mine.map((g) => `<button type="button" class="chip" data-k="x:${g.id}">${esc(g.icon)} ${esc(g.name)}</button>`).join('')}</div>` : ''}
+      ${sugg.length ? `${mine.length ? '<div class="cs-group">Suggestions</div>' : ''}<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+    </div>
     <div class="cs-own"><input class="input" id="cs-name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="${parent ? 'Your own, e.g. Snacks' : t === 'income' ? 'Your own, e.g. Tips' : 'Your own, e.g. Hobbies'}">
       <button type="button" class="btn small-btn" id="cs-own">Add</button></div>
-    ${multi && sugg.length ? '<div class="pk-foot"><button type="button" class="btn" id="cs-done" disabled>Add selected</button></div>' : ''}`, (pk, close) => {
-    const finish = (ids) => { save(); close(); render(); if (onDone) onDone(ids); };
+    ${multi && any ? '<div class="pk-foot"><button type="button" class="btn" id="cs-done" disabled>Add selected</button></div>' : ''}`, (pk, close) => {
+    const finish = (list) => { save(); close(); render(); if (onDone) onDone(list); };
     const doneBtn = $('#cs-done', pk);
     pk.addEventListener('click', (e) => {
-      const chip = e.target.closest('[data-s]');
+      const chip = e.target.closest('.cs-chips [data-k]');
       if (chip) {
-        const [n, ic] = sugg[chip.dataset.s];
-        if (!multi) { const id = addCategory(n, ic, t, parentId); toast(`${n} added`); return finish([id]); }
-        if (picked.has(chip.dataset.s)) picked.delete(chip.dataset.s); else picked.add(chip.dataset.s);
-        chip.classList.toggle('on', picked.has(chip.dataset.s));
+        const k = chip.dataset.k;
+        if (!multi) { picked.add(k); const list = ids(); toast(`${catById(list[0])?.name} added`); return finish(list); }
+        if (picked.has(k)) picked.delete(k); else picked.add(k);
+        chip.classList.toggle('on', picked.has(k));
         doneBtn.disabled = !picked.size;
-        doneBtn.textContent = picked.size ? `Add ${picked.size} ${parent ? 'subcategor' + (picked.size === 1 ? 'y' : 'ies') : 'categor' + (picked.size === 1 ? 'y' : 'ies')}` : 'Add selected';
+        doneBtn.textContent = picked.size ? `${mine.length ? 'Next' : 'Add'} ${picked.size} ${parent ? 'subcategor' + (picked.size === 1 ? 'y' : 'ies') : 'categor' + (picked.size === 1 ? 'y' : 'ies')}` : 'Add selected';
         return;
       }
       if (e.target.closest('#cs-done')) {
-        const ids = [...picked].map((i) => addCategory(sugg[i][0], sugg[i][1], t, parentId));
-        toast(`${ids.length} added ${fx('✨')}`);
-        return finish(ids);
+        const list = ids();
+        toast(`${list.length} ${list.length === 1 ? 'category' : 'categories'} ready ${fx('✨')}`);
+        return finish(list);
       }
       if (e.target.closest('#cs-own')) addOwn();
     });
@@ -3101,9 +3111,9 @@ function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDon
       const name = $('#cs-name', pk).value.trim();
       if (!name) return toast('Type a name first');
       const id = addCategory(name, null, t, parentId);
-      const ids = [id, ...[...picked].map((i) => addCategory(sugg[i][0], sugg[i][1], t, parentId))];
-      toast(ids.length > 1 ? `${ids.length} added ${fx('✨')}` : `${catById(id).name} added`);
-      finish(ids);
+      const list = [id, ...ids().filter((x) => x !== id)];
+      toast(list.length > 1 ? `${list.length} added ${fx('✨')}` : `${catById(id).name} added`);
+      finish(list);
     };
     $('#cs-name', pk).addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addOwn(); } });
   }, 'cs-pk');
@@ -3134,6 +3144,40 @@ function openCatForm(cat, opts = {}) {
       done('Saved');
     });
     $('#c-del', sh)?.addEventListener('click', () => deleteCategory(cat, done));
+  });
+}
+// Asks for a new name; returns true when it changed.
+async function renameCategory(c) {
+  const v = await dialog({ icon: c.icon, title: `Rename ${c.name}`, ok: 'Save', input: { text: true, value: c.name, maxlength: 30 } });
+  if (v === null) return false;
+  const name = String(v).replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!name || name === c.name) return false;
+  const siblings = c.parentId ? childrenOf(c.parentId) : groupsOf(c.type);
+  if (siblings.some((x) => x.id !== c.id && x.name.toLowerCase() === name.toLowerCase())) { toast('That name is already used'); return false; }
+  if (c.icon === '🏷️') c.icon = guessIcon(name);
+  c.name = name;
+  toast('Renamed');
+  return true;
+}
+// Press-and-hold → Subcategories: rename, change icon, remove, or add more.
+function openSubManager(gid) {
+  const g = catById(gid); if (!g) return;
+  const back = () => openSubManager(gid);
+  const subs = childrenOf(gid);
+  openSheet(`${g.icon} ${g.name} · subcategories`, `
+    <p class="hint" style="margin-top:-4px">Tap one to rename it or change its icon. Removing one moves its entries to ${esc(g.name)}.</p>
+    ${subs.length ? subs.map((s) => `<div class="cat-row"><span class="ic sm" style="--c:${esc(s.color)}">${esc(s.icon)}</span>
+      <button type="button" class="n plain" data-sm-edit="${s.id}">${esc(s.name)}</button>
+      <button type="button" class="sub-x" data-sm-del="${s.id}" aria-label="Remove ${esc(s.name)}">✕</button></div>`).join('')
+    : '<div class="empty small">No subcategories yet.</div>'}
+    <button type="button" class="btn secondary" style="margin-top:14px" data-sm-add>+ Add subcategories</button>`, (sh) => {
+    sh.addEventListener('click', (e) => {
+      const ed = e.target.closest('[data-sm-edit]'), del = e.target.closest('[data-sm-del]');
+      if (e.target.closest('[data-sm-add]')) return openCatSuggest({ parentId: gid, onDone: back });
+      const s = catById(ed?.dataset.smEdit || del?.dataset.smDel); if (!s) return;
+      if (ed) openCatForm(s, { back });
+      if (del) deleteCategory(s, (msg) => { save(); render(); back(); toast(msg); });
+    });
   });
 }
 async function deleteCategory(c, done = null) {
