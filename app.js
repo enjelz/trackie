@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.1.0';
+const APP_VERSION = '3.2.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -582,6 +582,7 @@ function openSheet(title, html, onMount) {
   if (!sheetOpen) { sheetOpen = true; history.pushState({ sheet: true }, ''); }
   const sheet = $('.sheet', root);
   $$('.calc', sheet).forEach(calcRender);
+  sheet.classList.toggle('has-calc', !!$('.calc', sheet));
   onMount && onMount(sheet);
 }
 function closeSheet(fromPop = false) {
@@ -667,7 +668,9 @@ function calcRender(el) {
   const show = (n) => (pct ? `${groupNum(String(n))}%` : `${currencySymbol()} ${groupNum(Number(n).toFixed(2))}`);
   $('.calc-expr', el).textContent = hasOp ? pretty : '';
   $('.calc-val', el).textContent = v === null ? 'Can’t divide by 0' : hasOp ? '= ' + show(v) : expr ? (pct ? pretty + '%' : `${currencySymbol()} ${pretty}`) : show(0);
-  $('.calc-val', el).classList.toggle('empty', !expr);
+  $('.calc-val', el).classList.toggle('is-empty', !expr);
+  const len = $('.calc-val', el).textContent.length;
+  el.style.setProperty('--calc-fs', len > 19 ? '20px' : len > 15 ? '24px' : '30px');
 }
 function calcPress(el, k) {
   let e = el.dataset.expr || '';
@@ -699,6 +702,49 @@ function calcPress(el, k) {
 }
 const calcValue = (el) => calcEval(el?.dataset.expr) || 0;
 function calcSet(el, v) { el.dataset.expr = Number(v) ? String(round2(v)) : ''; el.toggleAttribute('data-fresh', !!Number(v)); calcRender(el); }
+
+/* ---------- Date + note as small icons in the sheet header ----------
+   The form keeps real inputs (#p-date, #p-note) so submit code reads them as usual.
+   sticky: a past date picked here is remembered for new entries until set back to today. */
+const CAL_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg>';
+const NOTE_SVG = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4.5h10l4 4v11a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1v-14a1 1 0 0 1 1-1z"/><path d="M8 11h8M8 15h5"/></svg>';
+const stickyDate = () => { const d = state.settings.logDate; return d && d < todayISO() ? d : todayISO(); };
+const shortDay = (iso) => (iso === todayISO() ? 'Today' : iso === addDays(todayISO(), -1) ? 'Yesterday'
+  : parseISO(iso).toLocaleDateString(undefined, { month: 'short', day: 'numeric' }));
+function dateNoteHTML(p, { date = todayISO(), note = '', placeholder = 'Add a note' } = {}) {
+  return `<div class="dn-tools">
+      <label class="tool tool-date" title="Change the date">${CAL_SVG}<span id="${p}-date-t"></span>
+        <input type="date" id="${p}-date" value="${date}" max="${addDays(todayISO(), 366)}" aria-label="Date"></label>
+      <button type="button" class="tool ${note ? 'on' : ''}" id="${p}-note-btn" aria-label="Add a note" title="Note">${NOTE_SVG}</button>
+    </div>
+    <div class="dn-sticky" id="${p}-sticky" hidden></div>
+    <div class="dn-note" id="${p}-note-wrap" ${note ? '' : 'hidden'}><input class="input" id="${p}-note" maxlength="120" placeholder="${esc(placeholder)}" value="${esc(note)}"></div>`;
+}
+function bindDateNote(sh, p, { sticky = false } = {}) {
+  const head = $('.sheet-head', sh);
+  head.insertBefore($('.dn-tools', sh), $('[data-sheet-close]', head));
+  const di = $(`#${p}-date`, sh), nb = $(`#${p}-note-btn`, sh), nw = $(`#${p}-note-wrap`, sh), ni = $(`#${p}-note`, sh);
+  const sync = () => {
+    if (!di.value) di.value = todayISO();
+    const isToday = di.value === todayISO();
+    $(`#${p}-date-t`, sh).textContent = shortDay(di.value);
+    di.closest('.tool').classList.toggle('on', !isToday);
+    const s = $(`#${p}-sticky`, sh);
+    s.hidden = !sticky || isToday;
+    if (!s.hidden) s.innerHTML = `${CAL_SVG}<span>Logging for <b>${esc(dayLabel(di.value))}</b></span><button type="button" class="link" data-dn-today>Back to today</button>`;
+  };
+  di.addEventListener('click', () => { try { di.showPicker(); } catch { /* older browsers open it on tap */ } });
+  di.addEventListener('change', () => {
+    if (sticky) { state.settings.logDate = di.value && di.value !== todayISO() ? di.value : ''; save(); }
+    sync();
+  });
+  sh.addEventListener('click', (e) => { if (e.target.closest('[data-dn-today]')) { di.value = todayISO(); di.dispatchEvent(new Event('change')); } });
+  nb.addEventListener('click', () => { nw.hidden = false; ni.focus(); });
+  ni.addEventListener('input', () => nb.classList.toggle('on', !!ni.value.trim()));
+  ni.addEventListener('blur', () => { if (!ni.value.trim()) nw.hidden = true; });
+  sync();
+  return { clearNote() { ni.value = ''; nw.hidden = true; nb.classList.remove('on'); } };
+}
 
 /* ---------- Icon picker ---------- */
 function iconPicker(id, current) {
@@ -1286,17 +1332,13 @@ function openTxForm(tx, opts = {}) {
     toAccountId: tx?.toAccountId || null,
   };
   const html = `<form id="q-form" autocomplete="off">
+    ${dateNoteHTML('q', { date: tx ? tx.date : stickyDate(), note: tx?.note || '', placeholder: 'What was it for?' })}
     ${seg([['expense', 'Expense'], ['income', 'Income'], ['withdraw', 'Withdraw'], ['transfer', 'Transfer']], st.type, 'q-type', 'type-seg')}
     ${calcHTML('q-amount', tx?.amount)}
     <div id="q-cats"></div>
     <div class="field"><span id="q-acc-label">Account</span><div class="chips" id="q-acc"></div></div>
     <div class="field" id="q-to-wrap" hidden><span id="q-to-label">To account</span><div class="chips" id="q-to"></div></div>
     <label class="field" id="q-fee-wrap" hidden><span>ATM / bank fee (optional)</span>${moneyInput('q-fee', 0)}</label>
-    <div class="field"><span>Date</span>
-      <div class="chips"><button type="button" class="chip" data-d="0">Today</button><button type="button" class="chip" data-d="-1">Yesterday</button>
-      <input class="input date-inline" id="q-date" type="date" value="${tx ? tx.date : todayISO()}" required></div></div>
-    <label class="field"><span>Note (optional)</span>
-      <input class="input" id="q-note" type="text" maxlength="120" placeholder="What was it for?" value="${esc(tx?.note || '')}"></label>
     ${editing ? `<button class="btn" type="submit">Save changes</button>
       <div class="btn-row" style="margin-top:10px"><button class="btn secondary" type="button" id="q-dup">Duplicate</button>
       <button class="btn danger" type="button" id="q-del">Delete</button></div>`
@@ -1305,6 +1347,7 @@ function openTxForm(tx, opts = {}) {
 
   openSheet(editing ? 'Edit entry' : 'Quick add', html, (sh) => {
     const calc = $('#q-amount', sh);
+    const dn = bindDateNote(sh, 'q', { sticky: !editing });
     const drawCats = () => {
       const wrap = $('#q-cats', sh);
       if (st.type === 'transfer' || st.type === 'withdraw') { wrap.innerHTML = ''; return; }
@@ -1356,8 +1399,7 @@ function openTxForm(tx, opts = {}) {
       const c = e.target.closest('[data-cat]'); if (c) { st.catId = c.dataset.cat; drawCats(); return; }
       const a = e.target.closest('[data-acc]'); if (a) { st.accountId = a.dataset.acc; drawAccounts(); return; }
       const to = e.target.closest('[data-to]'); if (to) { st.toAccountId = to.dataset.to; drawAccounts(); return; }
-      if (e.target.closest('[data-addacc]')) { openAccountForm(null, { after: () => openTxForm(null, { type: st.type }) }); return; }
-      const d = e.target.closest('[data-d]'); if (d) { $('#q-date', sh).value = addDays(todayISO(), Number(d.dataset.d)); }
+      if (e.target.closest('[data-addacc]')) { openAccountForm(null, { after: () => openTxForm(null, { type: st.type }) }); }
     });
 
     const submit = (again) => {
@@ -1391,9 +1433,9 @@ function openTxForm(tx, opts = {}) {
       render();
       const label = { income: 'Income', expense: 'Expense', withdraw: 'Withdrawal', transfer: 'Transfer' }[st.type];
       if (again) {
-        calcSet(calc, 0); $('#q-note', sh).value = ''; $('#q-fee', sh).value = '';
+        calcSet(calc, 0); dn.clearNote(); $('#q-fee', sh).value = '';
         drawCats(); drawAccounts();
-        toast(`Saved ${fmt(amount)} ✓`);
+        toast(`Saved ${fmt(amount)}${date !== todayISO() ? ` · ${shortDay(date)}` : ''} ✓`);
       } else {
         closeSheet();
         toast(editing ? 'Saved' : `${label} added ✓`);
@@ -1425,13 +1467,13 @@ async function deleteTx(tx) {
 function openSimpleTxEdit(tx) {
   const v = txView(tx);
   openSheet(`Edit · ${v.title}`, `<form id="e-form">
+    ${dateNoteHTML('e', { date: tx.date, note: tx.note || '' })}
     ${calcHTML('e-amount', tx.amount)}
     <label class="field"><span>Account</span><select class="input" id="e-acc">${accountOptions(tx.accountId || '', { none: 'No account (just record it)' })}</select></label>
-    <label class="field"><span>Date</span><input class="input" id="e-date" type="date" value="${tx.date}" required></label>
-    <label class="field"><span>Note</span><input class="input" id="e-note" maxlength="120" value="${esc(tx.note || '')}"></label>
     <button class="btn" type="submit">Save changes</button>
     <button class="btn danger" type="button" id="e-del">Delete</button>
   </form>`, (sh) => {
+    bindDateNote(sh, 'e');
     $('#e-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
       const amount = calcValue($('#e-amount', sh));
@@ -1818,12 +1860,12 @@ function openGoalDetail(id) {
 function openSaveForm(g, flow) {
   const saved = goalSaved(g);
   openSheet(flow === 'in' ? `Add to ${g.name}` : `Withdraw from ${g.name}`, `<form id="s-form">
+    ${dateNoteHTML('s')}
     ${calcHTML('s-amount', 0)}
     <label class="field"><span>${flow === 'in' ? 'Take it from' : 'Put it into'}</span>
       <select class="input" id="s-acc">${accountOptions(lastAccount(), { none: "Don't change account balances" })}</select></label>
-    <label class="field"><span>Date</span><input class="input" id="s-date" type="date" value="${todayISO()}"></label>
-    <label class="field"><span>Note</span><input class="input" id="s-note" maxlength="120" placeholder="Optional"></label>
     <button class="btn" type="submit">${flow === 'in' ? `Save money ${fx('🐷')}` : 'Withdraw'}</button></form>`, (sh) => {
+    bindDateNote(sh, 's');
     $('#s-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
       const amount = calcValue($('#s-amount', sh));
@@ -1991,6 +2033,7 @@ function openPaymentForm(d, itemId) {
   const items = debtItems(d).filter((i) => i.left > 0);
   const leftFor = (t) => (t ? items.find((i) => i.id === t)?.left || 0 : debtLeft(d));
   openSheet(owed ? `${d.person} paid you` : `Pay ${d.person}`, `<form id="p-form">
+    ${dateNoteHTML('p')}
     <div class="field"><span>Apply payment to</span><div class="chips" id="p-target">
       <button type="button" class="chip ${!target ? 'on' : ''}" data-t="">Total · ${fmt(debtLeft(d))}</button>
       ${items.map((i) => `<button type="button" class="chip ${target === i.id ? 'on' : ''}" data-t="${i.id}">${esc(i.icon)} ${esc(i.label)} · ${fmt(i.left)}</button>`).join('')}
@@ -2000,9 +2043,8 @@ function openPaymentForm(d, itemId) {
     <div class="chips" style="margin:-4px 0 14px" id="p-quick"></div>
     <label class="field"><span>${owed ? 'Received in' : 'Paid from'}</span>
       <select class="input" id="p-acc">${accountOptions(lastAccount(), { none: "Don't change account balances" })}</select></label>
-    <label class="field"><span>Date</span><input class="input" id="p-date" type="date" value="${todayISO()}"></label>
-    <label class="field"><span>Note</span><input class="input" id="p-note" maxlength="120" placeholder="Optional"></label>
     <button class="btn" type="submit">Save payment</button></form>`, (sh) => {
+    bindDateNote(sh, 'p');
     const calc = $('#p-amount', sh);
     const sync = () => {
       const l = leftFor(target);

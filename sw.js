@@ -1,6 +1,6 @@
 /* Service worker: makes the app load and work with no internet connection.
    Bump CACHE when you change any app file so phones pick up the new version. */
-const CACHE = 'budget-tracker-v4';
+const CACHE = 'budget-tracker-v5';
 const ASSETS = [
   './',
   './index.html',

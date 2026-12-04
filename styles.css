@@ -95,6 +95,7 @@
 
 /* ---------- Base ---------- */
 * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+[hidden] { display: none !important; }
 html, body { margin: 0; }
 body {
   background: var(--bg); color: var(--text);
@@ -329,26 +330,27 @@ select.input {
 .switch:checked::after { transform: translateX(20px); }
 
 /* ---------- Calculator ---------- */
-.calc { margin-bottom: 14px; }
+.calc { margin-bottom: 12px; }
+/* Fixed height + right alignment so the display never shifts while typing */
 .calc-display {
-  background: var(--surface-2); border-radius: var(--radius-sm); padding: 10px 16px 12px; text-align: right; min-height: 76px;
-  display: flex; flex-direction: column; justify-content: flex-end; border: 1px solid var(--border);
+  background: var(--surface-2); border-radius: var(--radius-sm); padding: 6px 14px; height: 64px; text-align: right;
+  display: flex; flex-direction: column; justify-content: flex-end; border: 1px solid var(--border); overflow: hidden;
 }
-.calc-expr { font-size: 14px; color: var(--muted); font-weight: 700; min-height: 19px; word-break: break-all; font-variant-numeric: tabular-nums; }
-.calc-val { font-size: 32px; font-weight: 800; line-height: 1.15; word-break: break-all; font-variant-numeric: tabular-nums; color: var(--text); }
-.calc-val.empty { color: var(--muted); opacity: .6; }
-.calc[data-type="expense"] .calc-val:not(.empty) { color: var(--expense); }
-.calc[data-type="income"] .calc-val:not(.empty) { color: var(--income); }
-.calc[data-type="withdraw"] .calc-val:not(.empty), .calc[data-type="transfer"] .calc-val:not(.empty) { color: var(--save); }
-.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; margin-top: 8px; }
+.calc-expr { font-size: 13px; color: var(--muted); font-weight: 700; height: 17px; line-height: 17px; white-space: nowrap; overflow: hidden; direction: rtl; font-variant-numeric: tabular-nums; }
+.calc-val { font-size: var(--calc-fs, 30px); font-weight: 800; height: 37px; line-height: 37px; white-space: nowrap; overflow: hidden; font-variant-numeric: tabular-nums; color: var(--text); }
+.calc-val.is-empty { color: var(--muted); opacity: .6; }
+.calc[data-type="expense"] .calc-val:not(.is-empty) { color: var(--expense); }
+.calc[data-type="income"] .calc-val:not(.is-empty) { color: var(--income); }
+.calc[data-type="withdraw"] .calc-val:not(.is-empty), .calc[data-type="transfer"] .calc-val:not(.is-empty) { color: var(--save); }
+.calc-keys { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-top: 6px; }
 .ck {
-  height: 46px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 20px; font-weight: 700; color: var(--text);
+  height: 40px; border: 0; border-radius: var(--radius-sm); background: var(--surface-2); font-size: 19px; font-weight: 700; color: var(--text);
   transition: transform .06s, filter .1s;
 }
 .ck:active { transform: scale(.95); filter: brightness(.94); }
-.ck.op { background: var(--primary-soft); color: var(--primary); font-size: 22px; }
-.ck.fn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 17px; }
-.ck.eq { grid-row: span 2; height: auto; background: var(--btn-bg); color: var(--on-primary); font-size: 24px; }
+.ck.op { background: var(--primary-soft); color: var(--primary); font-size: 21px; }
+.ck.fn { background: transparent; border: 1px solid var(--border); color: var(--muted); font-size: 16px; }
+.ck.eq { grid-row: span 2; height: auto; background: var(--btn-bg); color: var(--on-primary); font-size: 23px; }
 
 /* ---------- Icon picker ---------- */
 .add-cat, .add-inline { position: relative; }
@@ -536,3 +538,31 @@ body.no-fab .fab { display: none; }
   .quick button { font-size: 11.5px; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+
+/* ---------- Half-height sheets for amount entry ---------- */
+.sheet.has-calc { max-height: max(52dvh, 400px); }
+.sheet.has-calc .sheet-head { position: sticky; top: -10px; z-index: 3; background: var(--surface); margin: 0 -18px 10px; padding: 8px 18px 8px; }
+.sheet.has-calc .grab { margin-bottom: 0; }
+.sheet.has-calc .segmented { margin-bottom: 10px; }
+.sheet.has-calc .segmented button { padding: 7px 4px; }
+.sheet-head { gap: 8px; }
+.sheet-head h3 { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* Date + note icon buttons */
+.dn-tools { display: flex; align-items: center; gap: 6px; flex: none; }
+.tool {
+  position: relative; display: inline-flex; align-items: center; gap: 5px; height: 36px; min-width: 36px; padding: 0 9px; justify-content: center;
+  border-radius: 12px; border: 1px solid var(--border); background: var(--surface-2); color: var(--muted); font-size: 13px; font-weight: 800; cursor: pointer;
+}
+.tool svg, .dn-sticky svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.tool.on { background: var(--primary-soft); color: var(--primary); border-color: color-mix(in srgb, var(--primary) 35%, transparent); }
+.tool-date input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; border: 0; padding: 0; cursor: pointer; }
+.tool-date input::-webkit-calendar-picker-indicator { position: absolute; inset: 0; width: 100%; height: 100%; cursor: pointer; }
+.dn-sticky {
+  display: flex; align-items: center; gap: 8px; font-size: 13px; padding: 8px 12px; margin-bottom: 10px; border-radius: var(--radius-sm);
+  background: var(--primary-soft); color: var(--text);
+}
+.dn-sticky svg { color: var(--primary); }
+.dn-sticky span { flex: 1; min-width: 0; }
+.dn-note { margin-bottom: 10px; }
+.dn-note .input { padding: 10px 14px; }
