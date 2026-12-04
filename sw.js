@@ -1,6 +1,6 @@
 /* Service worker: makes the app load and work with no internet connection.
    On every release, set VERSION here and APP_VERSION in app.js to the same new value. */
-const VERSION = '3.18.1';
+const VERSION = '3.19.0';
 // 'trackie-' prefix: the old budget-tracker address shares this site's cache storage, so only touch our own caches.
 const CACHE = 'trackie-' + VERSION;
 const ASSETS = [

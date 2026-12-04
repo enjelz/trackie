@@ -634,7 +634,7 @@ body.no-fab .fab { display: none; }
 .sheet-head h3 { font-size: 19px; font-weight: 800; }
 
 /* ---------- Dialog ---------- */
-.dlg-back { position: fixed; inset: 0; z-index: 70; background: var(--backdrop); display: grid; place-items: center; padding: 24px; animation: fade .15s ease-out; }
+.dlg-back { position: fixed; inset: 0; z-index: 78; background: var(--backdrop); display: grid; place-items: center; padding: 24px; animation: fade .15s ease-out; }
 .dlg {
   width: 100%; max-width: 340px; background: var(--surface); border-radius: calc(var(--radius) + 2px); padding: 22px 20px 18px; text-align: center;
   box-shadow: 0 24px 60px rgba(0,0,0,.25); animation: pop .18s ease-out; border: 1px solid var(--border);
@@ -984,9 +984,6 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .fh-key i { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .fh-key .k-free { background: var(--primary); }
 .fh-key .k-held { background: color-mix(in srgb, currentColor 30%, transparent); }
-.fh-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
-.fh-pills span { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 99px; background: color-mix(in srgb, currentColor 8%, transparent); }
-.fh-pills b { font-weight: 800; }
 
 /* Budgets list: categories without a budget, and press-and-hold */
 .bl-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .15s, background .15s; }

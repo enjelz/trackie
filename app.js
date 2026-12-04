@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.18.1';
+const APP_VERSION = '3.19.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -275,7 +275,31 @@ function normalize(s) {
   // Subscriptions that went to a "Subscriptions" subcategory (e.g. under Fun) move to your main Subscriptions category, if you have one.
   const mainSub = out.categories.find((c) => c.type === 'expense' && !c.parentId && /subscri/i.test(c.name));
   if (mainSub) for (const r of out.recurring) { const c = out.categories.find((x) => x.id === r.catId); if (r.isSub && c?.parentId && /subscri/i.test(c.name)) r.catId = mainSub.id; }
+  pruneUnbudgeted(out);
   return out;
+}
+// A spending category exists only while it has a budget. Any without one is removed: its entries and
+// repeating payments go to Free spend (the old name is kept in the note), and the name comes back as a suggestion.
+function pruneUnbudgeted(s) {
+  const gone = s.categories.filter((c) => c.type === 'expense' && !c.parentId && c.id !== FREE && !s.budgets[c.id]);
+  if (!gone.length) return;
+  const known = new Set(EXPENSE_SUGGESTIONS.map(([n]) => n.toLowerCase()));
+  const extra = Array.isArray(s.settings.extraSuggestions) ? s.settings.extraSuggestions.filter((x) => Array.isArray(x) && x[0]) : [];
+  const nameOf = new Map();
+  for (const g of gone) {
+    nameOf.set(g.id, g.name);
+    for (const c of s.categories) if (c.parentId === g.id) nameOf.set(c.id, c.name);
+    if (!known.has(g.name.toLowerCase()) && !extra.some(([n]) => n.toLowerCase() === g.name.toLowerCase())) extra.push([g.name, g.icon || '🏷️']);
+  }
+  for (const t of s.transactions) {
+    if (!nameOf.has(t.catId)) continue;
+    const name = nameOf.get(t.catId), note = String(t.note || '');
+    if (!note.toLowerCase().includes(name.toLowerCase())) t.note = note ? `${name} · ${note}` : name;
+    t.catId = FREE;
+  }
+  for (const r of s.recurring) if (nameOf.has(r.catId)) r.catId = FREE;
+  s.categories = s.categories.filter((c) => !nameOf.has(c.id));
+  s.settings.extraSuggestions = extra;
 }
 
 function load() {
@@ -822,7 +846,11 @@ const confirmDelete = (title, message, ok = 'Delete') => dialog({ icon: '🗑️
 
 /* ---------- Bottom sheet ---------- */
 let sheetOpen = false;
+// Runs once when the current sheet closes or is replaced (e.g. to throw away a category whose budget was never saved).
+let sheetCloseHook = null;
+function runSheetCloseHook() { const f = sheetCloseHook; sheetCloseHook = null; if (f) f(); }
 function openSheet(title, html, onMount) {
+  runSheetCloseHook();
   const root = $('#sheet-root');
   root.innerHTML = `
     <div class="backdrop">
@@ -841,6 +869,7 @@ function openSheet(title, html, onMount) {
   onMount && onMount(sheet);
 }
 function closeSheet(fromPop = false) {
+  runSheetCloseHook();
   if (!sheetOpen) return;
   closePicker();
   sheetOpen = false;
@@ -1528,13 +1557,8 @@ function viewBudgets() {
   // The top of the page is Free spend: what's in your wallet that no budget is holding.
   const fs = currentStats(FREE);
   const noAcc = !state.accounts.length;
-  const mon = esc(monthLabel(fs.p.key, 'long').split(' ')[0]);
   const wallet = Math.max(0, fs.wallet);
   const freePart = wallet > 0 ? Math.max(0, Math.min(fs.left, wallet)) / wallet * 100 : 0;
-  const pills = [];
-  if (!noAcc && fs.left > 0 && fs.daysLeft > 1) pills.push(`<b>${fmt(fs.perDay)}</b> a day`);
-  if (fs.daysLeft) pills.push(fs.daysLeft > 1 ? `${fs.daysLeft} days left` : 'Last day');
-  if (fs.spent > 0) pills.push(`${fmt(fs.spent)} spent in ${mon}`);
 
   return `
     <section class="hero soft fh" data-action="free-detail">
@@ -1547,7 +1571,6 @@ function viewBudgets() {
         : fs.left < 0 ? `<div class="small bh-sub">Your budgets need ${fmt(-fs.left)} more than your wallet has.</div>`
         : `<div class="fh-split"><i style="width:${freePart.toFixed(1)}%"></i></div>
           <div class="fh-key small"><span><i class="k-free"></i>Free ${fmt(Math.max(0, fs.left))}</span><span><i class="k-held"></i>In budgets ${fmt(fs.committed)}</span></div>`}
-      ${pills.length ? `<div class="fh-pills">${pills.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
     </section>
     ${leftoverBanners()}
     ${tip ? tipsHTML([tip], 'recent') : ''}
@@ -1568,13 +1591,11 @@ function viewBudgets() {
 function addBudgetCategories() {
   const have = new Set(groupsOf('expense').map((c) => c.name.toLowerCase()));
   const sugg = catSuggestions('expense', null).filter(([n]) => !have.has(n.toLowerCase()));
-  const mine = groupsOf('expense').filter((g) => g.id !== FREE && !state.budgets[g.id]);
-  let pick = null; // 'x:<id>' = yours, 's<i>' = a suggestion
+  let pick = null; // 's<i>' = a suggestion
   openPickerLayer('Add a spending category', `
-    <p class="muted small cs-lead">Pick one, or type your own. Next sets up its budget.</p>
+    <p class="muted small cs-lead">Pick one, or type your own. Next sets up its budget. It's saved once the budget is.</p>
     <div class="cs-chips">
-      ${mine.length ? `<div class="cs-group">Yours, without a budget yet</div><div class="chips">${mine.map((g) => `<button type="button" class="chip" data-k="x:${g.id}">${esc(g.icon)} ${esc(g.name)}</button>`).join('')}</div>` : ''}
-      ${sugg.length ? `${mine.length ? '<div class="cs-group">Suggestions</div>' : ''}<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+      ${sugg.length ? `<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
     </div>
     <div class="cs-own"><input class="input" id="cs-name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="Or type your own, e.g. Hobbies"></div>
     <div class="pk-foot"><button type="button" class="btn" id="cs-next" disabled>Next</button></div>`, (pk, close) => {
@@ -1594,22 +1615,22 @@ function addBudgetCategories() {
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); if (!next.disabled) go(); } });
     const go = () => {
       const typed = input.value.trim();
-      const id = typed ? addCategory(typed, null, 'expense') : pick.startsWith('x:') ? pick.slice(2) : addCategory(sugg[pick.slice(1)][0], sugg[pick.slice(1)][1], 'expense');
+      const [name, icon] = typed ? [typed, null] : sugg[pick.slice(1)];
+      const dup = groupsOf('expense').find((c) => c.name.toLowerCase() === name.toLowerCase());
+      if (dup) { toast(dup.id === FREE ? 'Free spend is built in' : `You already have ${dup.name}`); return; }
+      const id = addCategory(name, icon, 'expense');
       if (!id) return;
-      if (state.budgets[id]) { toast(`${catById(id).name} already has a budget`); return; }
-      save(); close(); render();
-      openBudgetForm(id, { fresh: true });
+      close();
+      openBudgetForm(id, { fresh: true, draft: true });
     };
   }, 'cs-pk');
 }
 /* Press and hold a category on Budgets: edit, subcategories, budget, delete. */
 function openCatActions(gid) {
   const c = catById(gid); if (!c || gid === FREE) return;
-  const has = !!state.budgets[gid];
   openPickerLayer(`${c.icon} ${c.name}`, `<div class="ca-list">
       <button type="button" class="ca-opt" data-ca="edit">✏️ <span>Edit name, icon & budget</span></button>
       <button type="button" class="ca-opt" data-ca="subs">🏷️ <span>Subcategories${childrenOf(gid).length ? ` (${childrenOf(gid).length})` : ''}</span></button>
-      ${has ? '<button type="button" class="ca-opt" data-ca="unbudget">⏸️ <span>Remove the budget, keep the category</span></button>' : ''}
       <button type="button" class="ca-opt danger" data-ca="delete">🗑️ <span>Delete category</span></button></div>`, (pk, close) => {
     pk.addEventListener('click', async (e) => {
       const b = e.target.closest('[data-ca]'); if (!b) return;
@@ -1618,10 +1639,6 @@ function openCatActions(gid) {
       if (a === 'edit') openBudgetForm(gid);
       if (a === 'subs') childrenOf(gid).length ? openSubManager(gid) : openCatSuggest({ parentId: gid, onDone: () => openSubManager(gid) });
       if (a === 'delete') deleteCategory(c);
-      if (a === 'unbudget') {
-        if (!await confirmDelete(`Remove the ${c.name} budget?`, 'The category and your spending history stay. Its spending comes out of Free spend.', 'Remove')) return;
-        delete state.budgets[gid]; save(); render(); toast('Budget removed');
-      }
     });
   });
 }
@@ -1736,20 +1753,23 @@ function tipsHTML(tips, where) {
 }
 // Turns a repeated Free spend note or subcategory into its own category, moves those entries, then opens its budget.
 function promoteFreeTag(s) {
-  const id = addCategory(s.label, s.subId ? catById(s.subId)?.icon : guessIcon(s.label), 'expense');
-  if (!id) return;
-  let moved = 0;
-  for (const t of state.transactions) {
-    if (t.type !== 'expense' || groupId(t.catId) !== FREE) continue;
-    if (s.subId ? t.catId === s.subId : (t.catId === FREE && tagKey(t.note) === s.tag)) { t.catId = id; moved++; }
-  }
-  if (s.subId) {
-    for (const r of state.recurring) if (r.catId === s.subId) r.catId = id;
-    state.categories = state.categories.filter((c) => c.id !== s.subId);
-  }
-  save(); render();
-  toast(`${catById(id).icon} ${catById(id).name} is now a category · ${moved} ${moved === 1 ? 'entry' : 'entries'} moved`);
-  openBudgetForm(id, { value: niceUp(s.sp) });
+  const dup = groupsOf('expense').find((c) => c.name.toLowerCase() === s.label.toLowerCase());
+  const id = dup ? dup.id : addCategory(s.label, s.subId ? catById(s.subId)?.icon : guessIcon(s.label), 'expense');
+  if (!id || id === FREE) return;
+  // The entries move only once the new category's budget is saved.
+  const onSaved = (gid) => {
+    let moved = 0;
+    for (const t of state.transactions) {
+      if (t.type !== 'expense' || groupId(t.catId) !== FREE) continue;
+      if (s.subId ? t.catId === s.subId : (t.catId === FREE && tagKey(t.note) === s.tag)) { t.catId = gid; moved++; }
+    }
+    if (s.subId) {
+      for (const r of state.recurring) if (r.catId === s.subId) r.catId = gid;
+      state.categories = state.categories.filter((c) => c.id !== s.subId);
+    }
+    return `${moved} ${moved === 1 ? 'entry' : 'entries'} moved`;
+  };
+  openBudgetForm(id, { value: niceUp(s.sp), draft: !dup, onSaved });
 }
 function runTip(key, go, start, end) {
   const s = freeSuggestions(start, end).find((x) => x.key === key);
@@ -2279,9 +2299,15 @@ function openBudgetForm(gid, opts = {}) {
       <div class="hint" id="b-subtotal"></div>
     </div>
     <button class="btn" type="submit">Save budget</button>
-    ${existing ? '' : `<button class="btn secondary" type="button" id="b-skip">${opts.fresh ? 'Not now' : 'Save name only'}</button>`}
-    ${existing ? '<button class="btn danger" type="button" id="b-remove">Remove budget</button>' : ''}
+    ${existing ? '<button class="btn danger" type="button" id="b-remove">Delete category</button>' : ''}
   </form>`, (sh) => {
+    // A new category is only kept once its budget is saved; closing the form any other way throws it away.
+    if (opts.draft) sheetCloseHook = () => {
+      if (state.budgets[gid]) return;
+      const ids = new Set([gid, ...childrenOf(gid).map((s) => s.id)]);
+      state.categories = state.categories.filter((c) => !ids.has(c.id));
+      save(); render();
+    };
     const calc = $('#b-value', sh);
     const p = () => periodOf(b.period, todayISO());
     const readSubs = () => {
@@ -2373,17 +2399,12 @@ function openBudgetForm(gid, opts = {}) {
       if (b.mode === 'percent' && value > 100) return toast('Percent must be 100 or less');
       const since = existing && existing.period === b.period ? existing.since : periodOf(b.period, todayISO()).start;
       state.budgets[gid] = { period: b.period, mode: b.mode, value, subs: b.subs, since, leftover: b.leftover || 'ask' };
-      save(); render(); toast(`${g.name} budget saved ${fx('💗')}`); next();
+      if (opts.draft) sheetCloseHook = null;
+      const extra = opts.onSaved ? opts.onSaved(gid) : '';
+      save(); render(); toast(`${g.name} budget saved${extra ? ` · ${extra}` : ''} ${fx('💗')}`); next();
     });
-    $('#b-remove', sh)?.addEventListener('click', async () => {
-      if (!await confirmDelete(`Remove the ${g.name} budget?`, 'Your spending history stays. Only the limit and its brackets are removed.', 'Remove')) return;
-      delete state.budgets[gid];
-      save(); closeSheet(); render(); toast('Budget removed');
-    });
-    $('#b-skip', sh)?.addEventListener('click', () => {
-      if (!rename(sh)) return;
-      readSubs(); save(); render(); next();
-    });
+    // Without its budget a category isn't kept, so removing the budget deletes the category.
+    $('#b-remove', sh)?.addEventListener('click', () => deleteCategory(g));
   });
 }
 
@@ -3087,7 +3108,9 @@ function payRecurring(id) {
 
 /* ----- Categories ----- */
 /* Category manager (opened from Budgets). Edits return here instead of closing. */
-function openCategoryManager(type = 'expense') {
+// Income categories (More → Preferences). Spending categories live on Budgets, one per budget.
+function openCategoryManager(type = 'income') {
+  type = 'income';
   const list = () => groupsOf(type).map((g) => `
     <div class="cat-row"><span class="ic" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
       <button type="button" class="n plain" data-cm="edit" data-id="${g.id}">${esc(g.name)}</button>
@@ -3095,13 +3118,11 @@ function openCategoryManager(type = 'expense') {
     ${childrenOf(g.id).map((c) => `<div class="cat-row sub"><span class="ic sm" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
       <button type="button" class="n plain" data-cm="edit" data-id="${c.id}">${esc(c.name)}</button></div>`).join('')}`).join('');
   const back = () => openCategoryManager(type);
-  openSheet('Categories', `
-    ${seg([['expense', 'Expense'], ['income', 'Income']], type, 'cm-type')}
+  openSheet('Income categories', `
     <p class="hint" style="margin-top:-4px">Tap a name to rename it, change its icon or delete it.${type === 'expense' ? ' Subcategories become budget brackets.' : ''}</p>
     <div id="cm-list">${list()}</div>
     ${type === 'income' && !groupsOf('income').length ? '<div class="empty small">No income categories yet. Add the kinds of money you receive.</div>' : ''}
     <button type="button" class="btn secondary" style="margin-top:14px" data-cm="add">+ Add ${type} categories</button>`, (sh) => {
-    bindSeg($('#cm-type', sh), (v) => { type = v; openCategoryManager(v); });
     sh.addEventListener('click', (e) => {
       const b = e.target.closest('[data-cm]'); if (!b) return;
       const c = catById(b.dataset.id);
@@ -3118,7 +3139,10 @@ function catSuggestions(type, parent) {
     const hit = EXPENSE_SUGGESTIONS.find(([n]) => n.toLowerCase() === parent.name.toLowerCase());
     return (hit ? hit[2] : []).map(([n, ic]) => [n, ic]);
   }
-  return (type === 'income' ? INCOME_SUGGESTIONS : EXPENSE_SUGGESTIONS).map(([n, ic]) => [n, ic]);
+  if (type === 'income') return INCOME_SUGGESTIONS.map(([n, ic]) => [n, ic]);
+  // Your own categories that were removed (no budget) come first.
+  const extra = (state.settings.extraSuggestions || []).filter(([n]) => !EXPENSE_SUGGESTIONS.some(([x]) => x.toLowerCase() === n.toLowerCase()));
+  return [...extra.map(([n, ic]) => [n, ic]), ...EXPENSE_SUGGESTIONS.map(([n, ic]) => [n, ic])];
 }
 function guessIcon(name) {
   const n = name.toLowerCase().trim();
@@ -3142,39 +3166,67 @@ function addCategory(name, icon, type, parentId = null) {
   state.categories.push(c);
   return c.id;
 }
+// A spending category is only created together with its budget: ask for a monthly amount first.
+// Returns the new category's id, an existing one with that name, or null if cancelled.
+async function createBudgetedCategory(name, icon) {
+  name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
+  if (!name) return null;
+  const dup = groupsOf('expense').find((c) => c.name.toLowerCase() === name.toLowerCase());
+  if (dup) return dup.id;
+  for (;;) {
+    const v = await dialog({ icon: icon || guessIcon(name), title: `Monthly budget for ${name}`,
+      message: 'A category is saved once it has a budget. You can change it or add brackets later in Budgets.', ok: 'Create', input: {} });
+    if (v === null) return null;
+    const value = round2(num(v));
+    if (value > 0) {
+      const id = addCategory(name, icon, 'expense');
+      state.budgets[id] = { period: 'monthly', mode: 'fixed', value, subs: {}, since: periodOf('monthly', todayISO()).start, leftover: 'ask' };
+      return id;
+    }
+    toast('Enter an amount');
+  }
+}
 /* The add panel (it opens above any sheet). multi: tap several suggestions, then "Add".
-   single: one tap adds and closes (used inside Quick add). onDone(ids) runs after adding. */
-/* existing: also offer the categories you already have that don't have a budget yet (Budgets → + Add category). */
-function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDone = null, existing = false } = {}) {
+   single: one tap adds and closes (used inside Quick add). onDone(ids) runs after adding.
+   A new spending category (not a subcategory) is one at a time and asks for its budget first. */
+function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDone = null } = {}) {
   const parent = parentId ? catById(parentId) : null;
   const t = parent ? parent.type : type;
+  const needsBudget = !parent && t === 'expense';
+  if (needsBudget) multi = false;
   const have = new Set((parent ? childrenOf(parent.id) : groupsOf(t)).map((c) => c.name.toLowerCase()));
   const sugg = catSuggestions(t, parent).filter(([n]) => !have.has(n.toLowerCase()));
-  const mine = existing && !parent ? groupsOf(t).filter((g) => g.id !== FREE && !state.budgets[g.id]) : [];
-  const title = parent ? `Subcategories for ${parent.name}` : `Add ${t === 'income' ? 'income' : 'spending'} categories`;
-  const picked = new Set(); // 's<i>' = a suggestion, 'x:<id>' = one you already have
-  const any = sugg.length || mine.length;
-  const ids = () => [...picked].map((k) => (k.startsWith('x:') ? k.slice(2) : addCategory(sugg[k.slice(1)][0], sugg[k.slice(1)][1], t, parentId)));
+  const title = parent ? `Subcategories for ${parent.name}` : needsBudget ? 'New spending category' : `Add ${t === 'income' ? 'income' : 'spending'} categories`;
+  const picked = new Set(); // 's<i>' = a suggestion
+  const any = sugg.length;
+  const ids = () => [...picked].map((k) => addCategory(sugg[k.slice(1)][0], sugg[k.slice(1)][1], t, parentId));
   openPickerLayer(title, `
-    <p class="muted small cs-lead">${any ? (multi ? 'Tap the ones you use' : 'Tap one to add it') : 'No suggestions here'}${any ? ', or type your own.' : '. Type your own.'}</p>
+    <p class="muted small cs-lead">${any ? (multi ? 'Tap the ones you use' : 'Tap one to add it') : 'No suggestions here'}${any ? ', or type your own.' : '. Type your own.'}${needsBudget ? ' You’ll set its monthly budget next.' : ''}</p>
     <div class="cs-chips">
-      ${mine.length ? `<div class="cs-group">Yours, without a budget yet</div><div class="chips">${mine.map((g) => `<button type="button" class="chip" data-k="x:${g.id}">${esc(g.icon)} ${esc(g.name)}</button>`).join('')}</div>` : ''}
-      ${sugg.length ? `${mine.length ? '<div class="cs-group">Suggestions</div>' : ''}<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
+      ${sugg.length ? `<div class="chips">${sugg.map(([n, ic], i) => `<button type="button" class="chip" data-k="s${i}">${ic} ${esc(n)}</button>`).join('')}</div>` : ''}
     </div>
     <div class="cs-own"><input class="input" id="cs-name" maxlength="30" autocomplete="off" autocapitalize="words" placeholder="${parent ? 'Your own, e.g. Snacks' : t === 'income' ? 'Your own, e.g. Tips' : 'Your own, e.g. Hobbies'}">
-      <button type="button" class="btn small-btn" id="cs-own">Add</button></div>
+      <button type="button" class="btn small-btn" id="cs-own">${needsBudget ? 'Next' : 'Add'}</button></div>
     ${multi && any ? '<div class="pk-foot"><button type="button" class="btn" id="cs-done" disabled>Add selected</button></div>' : ''}`, (pk, close) => {
     const finish = (list) => { save(); close(); render(); if (onDone) onDone(list); };
+    // Spending category: ask for its budget; nothing is created if that's cancelled.
+    const withBudget = async (name, icon) => {
+      const id = await createBudgetedCategory(name, icon);
+      if (!id) return;
+      toast(`${catById(id).name} added ${fx('✨')}`);
+      finish([id]);
+    };
     const doneBtn = $('#cs-done', pk);
     pk.addEventListener('click', (e) => {
       const chip = e.target.closest('.cs-chips [data-k]');
       if (chip) {
         const k = chip.dataset.k;
+        if (needsBudget) return withBudget(...sugg[k.slice(1)]);
         if (!multi) { picked.add(k); const list = ids(); toast(`${catById(list[0])?.name} added`); return finish(list); }
         if (picked.has(k)) picked.delete(k); else picked.add(k);
         chip.classList.toggle('on', picked.has(k));
         doneBtn.disabled = !picked.size;
-        doneBtn.textContent = picked.size ? `${mine.length ? 'Next' : 'Add'} ${picked.size} ${parent ? 'subcategor' + (picked.size === 1 ? 'y' : 'ies') : 'categor' + (picked.size === 1 ? 'y' : 'ies')}` : 'Add selected';
+        doneBtn.textContent = picked.size ? `Add ${picked.size} ${parent ? 'subcategor' + (picked.size === 1 ? 'y' : 'ies') : 'categor' + (picked.size === 1 ? 'y' : 'ies')}` : 'Add selected';
         return;
       }
       if (e.target.closest('#cs-done')) {
@@ -3187,6 +3239,7 @@ function openCatSuggest({ type = 'expense', parentId = null, multi = true, onDon
     const addOwn = () => {
       const name = $('#cs-name', pk).value.trim();
       if (!name) return toast('Type a name first');
+      if (needsBudget) return withBudget(name, null);
       const id = addCategory(name, null, t, parentId);
       const list = [id, ...ids().filter((x) => x !== id)];
       toast(list.length > 1 ? `${list.length} added ${fx('✨')}` : `${catById(id).name} added`);
@@ -3413,8 +3466,8 @@ document.addEventListener('click', (e) => {
     case 'edit-rec': { const r = recById(id); if (r) openRecForm(r); break; }
     case 'del-rec': { const r = recById(id); if (r) deleteRecurring(r); break; }
     case 'rec-pay': payRecurring(id); break;
-    case 'add-cat': openCatSuggest({ type: el.dataset.type || 'expense' }); break;
-    case 'manage-cats': openCategoryManager(); break;
+    case 'add-cat': if ((el.dataset.type || 'expense') === 'expense') addBudgetCategories(); else openCatSuggest({ type: 'income' }); break;
+    case 'manage-cats': openCategoryManager('income'); break;
     case 'income-cats': openCategoryManager('income'); break;
     case 'income-rec': openRecManager('income'); break;
     case 'add-budget-cat': addBudgetCategories(); break;
