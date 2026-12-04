@@ -34,7 +34,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 
 ### ⚡ Quick logging
 - Tap the **+** button, or the **Expense, Income, Withdraw and Transfer** buttons on Home.
-- The Quick add sheet opens to about two-thirds of the screen. Its amount pad is a **calculator** (`1,500 + 500 × 2`), and amounts always show commas and decimals.
+- The Quick add sheet opens to about three-quarters of the screen. Its amount pad is a **calculator** (`1,500 + 500 × 2`), and amounts always show commas and decimals.
 - **Date** and **note** are two small icons. The date is today by default. If you pick a past date, it stays set for your next entries until you change it back to today.
 - Only the fields you need are shown. For example, the ATM fee field only appears for a **Withdraw**.
 - Recently used categories come first. Use **Save & add another** to log several entries in a row.
