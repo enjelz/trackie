@@ -74,7 +74,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 ### 🔁 Bills & subscriptions
 - One list for everything that repeats: subscriptions (Netflix, Spotify, iCloud…), bills and rent, income, savings deposits and loan payments, each tagged by kind, with what goes out each month and each year.
 - Each one repeats weekly, every 2 weeks, monthly, every 3 months or yearly, and is paid from (or received in) the account you choose. Its amount only leaves that account when the payment is logged.
-- Upcoming payments appear on Home with a one-tap **Paid** button, or they can **log themselves automatically**. If you add one with a date that has already passed, Trackie asks whether you already paid it before logging anything. Entries without an account are marked "No account" in Activity, so you can tap one and pick the account.
+- Upcoming payments appear on Home, below Budgets: bills due in the next 2 weeks and every subscription's next billing date, with a one-tap **Paid** button, or they can **log themselves automatically**. If you add one with a date that has already passed, Trackie asks whether you already paid it before logging anything. Entries without an account are marked "No account" in Activity, so you can tap one and pick the account.
 
 ### 🎀 Everything else
 - Charts of spending by category and of the last 6 months.
@@ -133,7 +133,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.17.1` → `3.17.2`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.17.2` → `3.17.3`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 

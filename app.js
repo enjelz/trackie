@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.17.1';
+const APP_VERSION = '3.17.2';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1293,8 +1293,8 @@ function viewHome() {
     </section>
 
     ${leftoverBanners()}
-    ${upcomingCard()}
     ${budgetSnapshot()}
+    ${upcomingCard()}
 
     <section class="card">
       <div class="card-head"><h2>Spending in ${esc(monthLabel(m, 'long').split(' ')[0])}</h2>
@@ -1333,9 +1333,11 @@ function leftoverBanners() {
 }
 
 function upcomingCard() {
+  // Bills due in the next 2 weeks, plus every active subscription's next billing (so they're always in view).
   const horizon = addDays(todayISO(), 14);
-  const items = state.recurring.filter((r) => r.active && recValid(r) && r.nextDue <= horizon)
+  const all = state.recurring.filter((r) => r.active && recValid(r) && (r.nextDue <= horizon || r.isSub))
     .sort((a, b) => a.nextDue.localeCompare(b.nextDue));
+  const items = all.slice(0, 6);
   const body = items.length ? `<ul class="tx-list">${items.map((r) => {
     const overdue = r.nextDue < todayISO();
     const isIn = r.type === 'income' || (r.type === 'debt' && debtById(r.debtId)?.kind === 'owed');
@@ -1346,8 +1348,8 @@ function upcomingCard() {
       <span class="amt ${isIn ? 'income' : ''}">${fmt(r.amount)}</span>
       ${r.auto && !overdue ? '' : `<button class="chip on small-chip" data-action="rec-pay" data-id="${r.id}">${isIn ? 'Got it' : 'Paid'}</button>`}
     </div></li>`;
-  }).join('')}</ul>` : `<div class="empty">No bills due in the next 2 weeks.<br>
-      <button class="link" data-action="add-rec">+ Add a recurring payment</button></div>`;
+  }).join('')}</ul>${all.length > items.length ? `<button class="link" style="margin-top:8px" data-action="manage-rec">+ ${all.length - items.length} more</button>` : ''}` : `<div class="empty">No bills due in the next 2 weeks.<br>
+      <button class="link" data-action="add-rec">+ Add a bill or subscription</button></div>`;
   return `<section class="card">
     <div class="card-head"><h2>Upcoming payments</h2><button class="link" data-action="manage-rec">Manage</button></div>
     ${body}</section>`;
