@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.15.0';
+const APP_VERSION = '3.15.1';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1540,21 +1540,17 @@ function viewBudgets() {
   if (fs.spent > 0) pills.push(`${fmt(fs.spent)} spent in ${mon}`);
 
   return `
-    <section class="hero soft fh">
-      <div class="fh-top" data-action="free-detail">
-        <span class="fh-ic">🎈</span>
+    <section class="hero soft fh" data-action="free-detail">
+      <div class="fh-top">
         <span class="fh-t"><span class="label">${fs.left < 0 ? 'Free spend is short' : 'Free to spend'}</span>
           <span class="big ${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</span></span>
         <span class="bh-chev">›</span>
       </div>
       ${noAcc ? `<div class="small bh-sub">Add an account in Wallet so Trackie knows how much you have.</div>`
         : fs.left < 0 ? `<div class="small bh-sub">Your budgets need ${fmt(-fs.left)} more than your wallet has.</div>`
-        : `<div class="fh-split" data-action="free-detail"><i style="width:${freePart.toFixed(1)}%"></i></div>
+        : `<div class="fh-split"><i style="width:${freePart.toFixed(1)}%"></i></div>
           <div class="fh-key small"><span><i class="k-free"></i>Free ${fmt(Math.max(0, fs.left))}</span><span><i class="k-held"></i>In budgets ${fmt(fs.committed)}</span></div>`}
       ${pills.length ? `<div class="fh-pills">${pills.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
-      ${!noAcc ? `<div class="fh-acts">
-        <button class="fh-btn" data-action="free-save" ${fs.left > 0 ? '' : 'disabled'}>🐷 Move to savings</button>
-        <button class="fh-btn" data-action="review">📊 Review</button></div>` : ''}
     </section>
     ${leftoverBanners()}
     ${tip ? tipsHTML([tip], 'recent') : ''}
@@ -1657,7 +1653,7 @@ function openFreeDetail() {
     ${(() => { const t = freeSuggestions(...last30()); return t.length ? `<h4>💡 Ideas</h4>${tipsHTML(t, 'recent')}` : ''; })()}
     <div class="btn-row" style="margin:14px 0 4px">
       <button class="btn secondary" data-x="review">📊 Monthly review</button>
-      <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Save or move some</button>
+      <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Move some</button>
     </div>
     ${tx.length ? `<h4>This month</h4><ul class="tx-list">${tx.slice(0, 15).map((t) => txItem(t, true)).join('')}</ul>` : ''}
   `, (sh) => {
@@ -2246,15 +2242,14 @@ function openBudgetForm(gid, opts = {}) {
     return true;
   };
   openSheet(existing ? 'Edit budget' : opts.fresh ? `Set a budget for ${g.name}` : 'Set a budget', `<form id="b-form" autocomplete="off">
-    ${opts.fresh ? `<p class="muted small" style="margin-top:-6px">${esc(g.icon)} ${esc(g.name)} is added ${fx('✨')} Give it a limit now, or skip and its spending comes out of 🎈 Free spend.</p>` : ''}
-    <div class="add-cat">
+    <div class="b-segs">${seg([['weekly', 'Weekly'], ['monthly', 'Monthly']], b.period, 'b-period')}${seg([['fixed', 'Amount'], ['percent', '% of income']], b.mode, 'b-mode')}</div>
+    <div class="field b-amount"><span id="b-val-label"></span>${calcHTML('b-value', b.value, { percent: b.mode === 'percent' })}</div>
+    <div class="hint" id="b-preview"></div>
+    ${opts.fresh ? `<div class="hint">${esc(g.name)} is added ${fx('✨')} Give it a limit now, or tap <b>Not now</b> and its spending comes out of Free spend.</div>` : ''}
+    <div class="add-cat" style="margin-top:14px">
       <div class="field"><span>Icon</span>${iconPicker('b-icon', g.icon)}</div>
       <label class="field"><span>Category name</span><input class="input" id="b-name" maxlength="30" value="${esc(g.name)}" required></label>
     </div>
-    <div class="field"><span>How often?</span>${seg([['weekly', 'Weekly'], ['monthly', 'Monthly']], b.period, 'b-period')}</div>
-    <div class="field"><span>Budget type</span>${seg([['fixed', 'Fixed amount'], ['percent', '% of income']], b.mode, 'b-mode')}</div>
-    <div class="field"><span id="b-val-label"></span>${calcHTML('b-value', b.value, { percent: b.mode === 'percent' })}</div>
-    <div class="hint" id="b-preview"></div>
     <div class="field" style="margin-top:14px"><span id="b-left-label"></span>${seg(LEFTOVER_MODES, b.leftover || 'ask', 'b-left')}</div>
     <div class="hint" id="b-left-hint"></div>
     <div class="field" style="margin-top:14px"><span>Subcategory brackets (optional)</span>
@@ -2454,17 +2449,16 @@ function openMoveForm(gid, periodKey, preset = 'free') {
   const opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
   const isFree = gid === FREE;
   openSheet(isFree ? 'Move Free spend money' : 'Unused money', `<form id="m-form">
-    <p class="muted small" style="margin-top:-6px">${isFree ? `🎈 ${fmt(st.left)} free to spend right now` : `${esc(g.icon)} ${esc(g.name)} · ${esc(periodLabel(b.period, p))} — ${fmt(st.left)} unused`}</p>
+    <p class="muted small" style="margin-top:-6px">${isFree ? `${fmt(st.left)} free to spend right now` : `${esc(g.icon)} ${esc(g.name)} · ${esc(periodLabel(b.period, p))} — ${fmt(st.left)} unused`}</p>
     ${calcHTML('m-amount', st.left)}
     <label class="field"><span>Where should it go?</span><select class="input" id="m-dest">
       ${past ? opt('rollover:', `↪ Roll over into ${b.period === 'weekly' ? 'this week' : 'this month'}`, preset === 'rollover') : ''}
       ${gid === FREE ? '' : opt('free:', '🎈 To Free spend', preset === 'free')}
-      ${state.goals.length ? `<optgroup label="Savings goals">${state.goals.map((x, i) => opt(`savings:${x.id}`, `${esc(x.icon)} ${esc(x.name)}`, preset === 'savings' && i === 0)).join('')}</optgroup>` : ''}
+      <optgroup label="Into savings">${state.goals.map((x, i) => opt(`savings:${x.id}`, `${esc(x.icon)} ${esc(x.name)}`, preset === 'savings' && i === 0)).join('')}${opt('newgoal:', '＋ New savings goal…', preset === 'savings' && !state.goals.length)}</optgroup>
       ${otherBudgets.length ? `<optgroup label="Another budget (this period)">${otherBudgets.map((id) => { const c = catById(id); return opt(`budget:${id}`, `${esc(c.icon)} ${esc(c.name)}`); }).join('')}</optgroup>` : ''}
     </select></label>
     <label class="field" id="m-acc-wrap"><span>Take the money from</span><select class="input" id="m-acc">${accountOptions(lastAccount(), isFree ? {} : { none: state.accounts.length ? "Don't change account balances" : 'No accounts yet' })}</select></label>
     <div class="hint" id="m-hint"></div>
-    ${!state.goals.length ? '<div class="hint">Tip: create a savings goal in Wallet → Savings to save unused money.</div>' : ''}
     <button class="btn" type="submit">Move money</button>
   </form>`, (sh) => {
     const sync = () => {
@@ -2474,12 +2468,13 @@ function openMoveForm(gid, periodKey, preset = 'free') {
         free: "It's added to this month's Free spend, to use on anything.", savings: isFree ? 'It leaves the account you pick and goes into the goal, so Free to spend goes down by the same amount.' : 'The money is set aside in your savings goal.',
         budget: "It's added to that budget's current limit." }[kind] || '';
     };
-    sync(); $('#m-dest', sh).addEventListener('change', sync);
+    sync(); $('#m-dest', sh).addEventListener('change', () => { if ($('#m-dest', sh).value === 'newgoal:') return openGoalForm(null); sync(); });
     $('#m-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
       const amount = calcValue($('#m-amount', sh));
       if (!(amount > 0) || amount > st.left + 0.001) return toast(`Enter up to ${fmt(st.left)}`);
       const [kind, id] = $('#m-dest', sh).value.split(':');
+      if (kind === 'newgoal') return openGoalForm(null);
       const m = leftoverMove(gid, p.key, kind, amount, { toId: id || null, acc: $('#m-acc', sh).value || null });
       save(); closeSheet(); render();
       toast(kind === 'rollover' ? `${fmt(amount)} rolled over` : kind === 'free' ? `${fmt(amount)} added to Free spend`
@@ -3301,7 +3296,6 @@ document.addEventListener('click', (e) => {
     case 'manage-cats': openCategoryManager(); break;
     case 'income-cats': openCategoryManager('income'); break;
     case 'add-budget-cat': addBudgetCategories(); break;
-    case 'free-save': state.goals.length ? openMoveForm(FREE, monthOf(todayISO()), 'savings') : (toast('Make a savings goal first'), openGoalForm(null)); break;
     case 'manage-rec': openRecManager(el.dataset.kind || 'recs'); break;
     case 'add-sub': openCatSuggest({ parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }

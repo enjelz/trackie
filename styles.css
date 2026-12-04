@@ -969,10 +969,8 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .rec-list .cat-entry:last-child { border-bottom: 0; }
 
 /* Free to spend card (top of Budgets) */
-.fh { padding: 16px 16px 14px; }
+.fh { padding: 16px 16px 14px; cursor: pointer; }
 .fh-top { display: flex; align-items: center; gap: 12px; cursor: pointer; }
-.fh-ic { width: 46px; height: 46px; flex: none; display: grid; place-items: center; font-size: 24px; border-radius: 15px;
-  background: color-mix(in srgb, currentColor 9%, transparent); }
 .fh-t { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .fh-t .label { font-size: 13.5px; font-weight: 700; opacity: .85; }
 .fh-t .big { display: block; margin: 0; font-size: 31px; line-height: 1.15; white-space: nowrap; overflow: hidden; }
@@ -989,12 +987,6 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .fh-pills { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 12px; }
 .fh-pills span { font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 99px; background: color-mix(in srgb, currentColor 8%, transparent); }
 .fh-pills b { font-weight: 800; }
-.fh-acts { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
-.fh-btn { border: 0; border-radius: 13px; padding: 10px 8px; font: inherit; font-size: 13.5px; font-weight: 800; color: inherit;
-  background: color-mix(in srgb, var(--surface) 70%, transparent); box-shadow: 0 1px 0 color-mix(in srgb, currentColor 8%, transparent); }
-.fh-btn:first-child { background: var(--btn-bg); color: var(--on-primary); box-shadow: none; }
-.fh-btn:disabled { opacity: .5; }
-.fh-btn:active { transform: scale(.98); }
 
 /* Budgets list: categories without a budget, and press-and-hold */
 .bl-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; transition: transform .15s, background .15s; }
@@ -1007,3 +999,7 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
   background: none; color: var(--text); font: inherit; font-size: 15px; font-weight: 700; }
 .ca-opt:active { background: var(--surface-2); }
 .ca-opt.danger { color: var(--expense); }
+.b-segs { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: -4px 0 10px; }
+.b-segs .seg { margin: 0; }
+.b-segs .seg button { padding-left: 4px; padding-right: 4px; font-size: 13px; }
+.b-amount { margin-bottom: 6px; }
