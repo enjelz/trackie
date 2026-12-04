@@ -944,3 +944,40 @@ body.app-in .tabbar, body.app-in .fab { animation: app-up .55s .12s cubic-bezier
 .banner.tip { text-align: left; cursor: default; }
 .banner.tip + .banner.tip { margin-top: 8px; }
 .hero .sub { font-size: 13px; font-weight: 700; opacity: .9; margin: -8px 0 12px; }
+
+/* Budgets tab: one summary, one list */
+.bh .bar { margin-top: 2px; }
+.bh-sub { margin-top: 8px; opacity: .8; }
+.bh .label + .big { margin-bottom: 10px; }
+.free-row { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; color: inherit; background: color-mix(in srgb, currentColor 7%, transparent);
+  border: 0; border-radius: var(--radius-sm); padding: 10px 12px; }
+.bh .label ~ .free-row { margin-top: 14px; }
+.fr-ic { font-size: 20px; }
+.fr-t { flex: 1; min-width: 0; display: flex; flex-direction: column; font-weight: 800; font-size: 14px; }
+.fr-t .small { font-weight: 600; opacity: .75; }
+.free-row b { font-size: 17px; white-space: nowrap; }
+.fr-chev { font-size: 20px; opacity: .5; margin-left: -2px; }
+.sec-head { display: flex; align-items: baseline; justify-content: space-between; margin: 18px 4px 8px; }
+.sec-head h2 { margin: 0; font-size: 14px; font-weight: 800; color: var(--muted); }
+[data-skin="orenz"] .sec-head h2 { font-weight: 600; text-transform: uppercase; font-size: 12px; letter-spacing: .08em; }
+.card.bl { padding: 2px 16px; }
+.bl-row { display: flex; gap: 12px; width: 100%; text-align: left; color: var(--text); background: none; border: 0; padding: 14px 0; border-bottom: 1px solid var(--border); }
+.bl-row:last-child { border-bottom: 0; }
+.bl-row .ic { margin-top: 1px; }
+.bl-main { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 6px; }
+.bl-line { display: flex; justify-content: space-between; align-items: baseline; gap: 10px; }
+.bl-line > span:first-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-line > span:last-child { white-space: nowrap; }
+.bl-name { font-size: 15px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bl-amt { font-size: 15px; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.bl-main .bar { height: 7px; }
+.bl-subs { display: grid; gap: 6px; margin-top: 2px; padding-left: 10px; border-left: 2px solid var(--border); }
+.bl-sub { display: grid; grid-template-columns: 1fr auto; gap: 3px 10px; font-size: 12.5px; font-weight: 700; }
+.bl-sub .bar { grid-column: 1 / -1; height: 4px; }
+.pct-note { display: block; margin: -6px auto 6px; font-weight: 700; }
+.card.nb { padding: 14px 16px; }
+.nb .chip .plus { color: var(--primary); font-weight: 800; margin-left: 2px; }
+.rec-list { padding: 0 16px; }
+.rec-list .cat-entry { background: none; border: 0; border-radius: 0; box-shadow: none; margin: 0; padding: 13px 0; border-bottom: 1px solid var(--border); }
+.rec-list .cat-entry:last-child { border-bottom: 0; }
+.manage-cats { display: block; margin: 4px auto 16px; padding: 8px; }

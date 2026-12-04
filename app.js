@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.13.0';
+const APP_VERSION = '3.14.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -1489,93 +1489,76 @@ function viewBudgets() {
   const totalAvail = sum(stats, (s) => s.available);
   const totalSpent = sum(stats, (s) => s.spent);
   const totalLeft = round2(totalAvail - totalSpent);
-  const totalPlanned = sum(stats, (s) => s.planned);
   const totalPct = totalAvail > 0 ? (totalSpent / totalAvail) * 100 : 0;
   const unbudgeted = groupsOf('expense').filter((g) => !state.budgets[g.id] && g.id !== FREE);
   const usesPct = ids.some((id) => state.budgets[id].mode === 'percent');
   const basis = incomeBasis(monthOf(todayISO()));
+  const tip = freeSuggestions(...last30())[0];
 
-  const card = (st) => {
+  // One row per budget: name and what's left, a bar, then a short line (per day, bills, moves).
+  const row = (st) => {
     const c = catById(st.gid);
-    const subRows = childrenOf(st.gid).map((s) => {
-      const lim = subLimit(st.gid, s.id, st.p);
-      const sp = spentBetween(st.p.start, st.p.end, (t) => t.catId === s.id);
-      if (!lim && !sp) return '';
-      const pct = lim ? (sp / lim) * 100 : 0;
-      return `<div class="sub-row"><span class="sn">${esc(s.icon)} ${esc(s.name)}</span>
-        <span class="sv">${fmt(sp)}${lim ? ` <span class="muted">/ ${fmt(lim)}</span>` : ''}</span>
-        ${lim ? bar(pct, pctClass(pct)) : ''}</div>`;
-    }).join('');
+    const cls = pctClass(st.pct);
+    const info = [];
+    if (st.left < 0) info.push(`<span class="expense">${fmt(-st.left)} over</span>`);
+    else if (st.daysLeft > 1 && st.spendable > 0) info.push(`${fmt(st.perDay)}/day`);
+    if (st.b.period === 'weekly') info.push('weekly');
+    if (st.planned > 0) info.push(`🔁 ${fmt(st.planned)} bills`);
     const moved = movedSummary(st);
-    return `<button class="budget-card" data-action="budget-detail" data-id="${st.gid}">
-      <div class="bc-top">
-        <span class="ic" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
-        <span class="bc-name"><b>${esc(c.name)}</b><span class="muted small">${st.b.period === 'weekly' ? 'Weekly' : 'Monthly'} · ${esc(periodLabel(st.b.period, st.p))}${st.b.mode === 'percent' ? ` · ${st.b.value}% of income` : ''}</span></span>
-        <span class="bc-pct ${pctClass(st.pct)}">${Math.round(st.pct)}%</span>
-      </div>
-      ${bar(st.pct, pctClass(st.pct))}
-      <div class="bc-nums">
-        <span><span class="muted">Spent</span><b>${fmt(st.spent)}</b></span>
-        <span><span class="muted">Budget</span><b>${fmt(st.available)}</b></span>
-        <span><span class="muted">${st.left >= 0 ? 'Left' : 'Over'}</span><b class="${st.left < 0 ? 'expense' : 'income'}">${fmt(Math.abs(st.left))}</b></span>
-      </div>
-      ${st.planned > 0 || st.daysLeft ? `<div class="bc-foot">${st.planned > 0 ? `🔁 ${fmt(st.planned)} in upcoming bills · ` : ''}${st.daysLeft ? `<b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day` : ''}` : ''}</div>` : ''}
-      ${moved ? `<div class="bc-foot muted">${moved}</div>` : ''}
-      ${subRows ? `<div class="subs">${subRows}</div>` : ''}
-    </button>`;
+    const subs = childrenOf(st.gid).map((s) => {
+      const lim = subLimit(st.gid, s.id, st.p);
+      if (!lim) return '';
+      const sp = spentBetween(st.p.start, st.p.end, (t) => t.catId === s.id);
+      const pct = (sp / lim) * 100;
+      return `<div class="bl-sub"><span>${esc(s.icon)} ${esc(s.name)}</span><span>${fmt(Math.max(0, lim - sp))} <span class="muted">left</span></span>${bar(pct, pctClass(pct))}</div>`;
+    }).join('');
+    return `<button class="bl-row" data-action="budget-detail" data-id="${st.gid}">
+      <span class="ic sm" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
+      <span class="bl-main">
+        <span class="bl-line"><b class="bl-name">${esc(c.name)}</b><b class="bl-amt ${st.left < 0 ? 'expense' : ''}" data-fit="${st.left}">${fmt(st.left)}</b></span>
+        ${bar(st.pct, cls)}
+        <span class="bl-line muted small"><span>${info.join(' · ')}</span><span>of ${fmt(st.available)}</span></span>
+        ${moved ? `<span class="muted small">${moved}</span>` : ''}
+        ${subs ? `<span class="bl-subs">${subs}</span>` : ''}
+      </span></button>`;
   };
 
-  return `
-    ${ids.length ? `<section class="hero soft">
-      <div class="label">Left in your budgets</div>
-      <div class="big">${fmt(totalLeft)}</div>
-      ${bar(totalPct, pctClass(totalPct))}
-      <div class="row between small" style="margin-top:8px"><span>${fmt(totalSpent)} spent of ${fmt(totalAvail)}</span><span>${Math.round(totalPct)}% used</span></div>
-      ${totalPlanned > 0 ? `<div class="small" style="margin-top:4px">🔁 ${fmt(totalPlanned)} of bills still coming</div>` : ''}
-    </section>` : ''}
-    ${leftoverBanners()}
-    ${freeCard()}
-    ${freeTipsCard()}
-    ${usesPct ? `<button class="note-card" data-action="income-basis">💡 Percentage budgets use ${basis.source === 'expected'
-      ? `your expected monthly income of <b>${fmt(basis.amount)}</b>` : `income logged this month: <b>${fmt(basis.amount)}</b>`}. <span class="link">Change</span></button>` : ''}
-    ${ids.length ? stats.map(card).join('') : unbudgeted.length ? `<div class="card empty">No budgets yet ${fx('💗')}<br>Pick a category below to give it a weekly or monthly limit.</div>`
-      : `<section class="card empty">
-        <b>Make your own categories ${fx('💗')}</b><br>Add the things you spend on, like Food or Rent, then give each one a budget. Whatever you don't budget stays in 🎈 Free spend.
-        <button class="btn" style="margin-top:12px" data-action="add-cat">+ Add categories</button></section>`}
-    ${unbudgeted.length ? `<section class="card">
-      <h2>Not budgeted yet</h2>
-      <p class="muted small" style="margin-top:-4px">Spending in these comes out of 🎈 Free spend.</p>
-      ${unbudgeted.map((g) => {
-        const sp = spentBetween(monthOf(todayISO()) + '-01', todayISO(), (t) => groupId(t.catId) === g.id);
-        return `<div class="cat-row"><span class="ic" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
-        <span class="n">${esc(g.name)}${sp ? ` <span class="muted small">· ${fmt(sp)} this month</span>` : ''}</span>
-        <button class="chip" data-action="edit-budget" data-id="${g.id}">+ Budget</button></div>`;
-      }).join('')}
-      <button class="link" style="margin-top:10px" data-action="add-cat">+ Add more categories</button>
-    </section>` : ids.length ? `<button class="btn secondary cats-btn" data-action="add-cat">+ Add categories</button>` : ''}
-    ${recEntryCards()}
-    <button class="btn secondary cats-btn" data-action="manage-cats">Manage categories</button>
-    <p class="muted small center">Each budget starts fresh every period. Leftovers wait for your choice: roll them over, send them to Free spend, or save them.</p>`;
-}
-// Free spend: everything not budgeted, for anything you like.
-function freeCard() {
-  const st = currentStats(FREE);
-  const c = catById(FREE);
+  const fs = currentStats(FREE);
   const noAcc = !state.accounts.length;
-  return `<button class="budget-card free-card" data-action="free-detail">
-    <div class="bc-top">
-      <span class="ic" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
-      <span class="bc-name"><b>${esc(c.name)}</b><span class="muted small">Your wallet money that isn't in a budget, for anything</span></span>
-    </div>
-    <div class="bc-nums">
-      <span><span class="muted">${st.left >= 0 ? 'Free to spend' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}" data-fit="${Math.abs(st.left)}">${fmt(Math.abs(st.left))}</b></span>
-      <span><span class="muted">Spent freely in ${esc(monthLabel(st.p.key, 'long').split(' ')[0])}</span><b>${fmt(st.spent)}</b></span>
-    </div>
-    <div class="bc-foot muted">${noAcc ? 'Add your accounts in Wallet so Trackie knows how much money you have.'
-      : `${fmt(st.wallet)} in your wallet − ${fmt(st.committed)} still set aside in budgets`}</div>
-    ${st.left > 0 && st.daysLeft ? `<div class="bc-foot">${st.planned > 0 ? `🔁 ${fmt(st.planned)} in upcoming bills · ` : ''}<b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day until the month ends` : ''}</div>` : ''}
-    ${st.left < 0 ? `<div class="bc-foot expense">Your budgets still need ${fmt(-st.left)} more than what's in your wallet.</div>` : ''}
-  </button>`;
+  const freeRow = `<button class="free-row" data-action="free-detail">
+      <span class="fr-ic">🎈</span>
+      <span class="fr-t"><span>${fs.left >= 0 ? 'Free to spend' : 'Free spend is short'}</span>
+        <span class="small">${noAcc ? 'Add an account in Wallet' : fs.left > 0 && fs.daysLeft > 1 ? `${fmt(fs.perDay)} a day` : fs.left < 0 ? 'Your budgets need more than your wallet has' : 'Not in any budget'}</span></span>
+      <b class="${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</b>
+      <span class="fr-chev">›</span></button>`;
+
+  return `
+    <section class="hero soft bh">
+      ${ids.length ? `<div class="label">Left in your budgets</div>
+        <div class="big">${fmt(totalLeft)}</div>
+        ${bar(totalPct, pctClass(totalPct))}
+        <div class="small bh-sub">${fmt(totalSpent)} of ${fmt(totalAvail)} spent · ${(() => { const p = periodOf("monthly", todayISO()); const d = daysBetween(todayISO(), p.end) + 1; return d > 1 ? `${d} days left` : "last day"; })()}</div>` : ''}
+      ${freeRow}
+    </section>
+    ${leftoverBanners()}
+    ${tip ? tipsHTML([tip], 'recent') : ''}
+
+    ${ids.length ? `<div class="sec-head"><h2>Your budgets</h2>${unbudgeted.length ? '' : `<button class="link" data-action="add-cat">+ Add</button>`}</div>
+      <section class="card bl">${stats.map(row).join('')}</section>
+      ${usesPct ? `<button class="link small pct-note" data-action="income-basis">% budgets use ${basis.source === 'expected' ? 'your expected income' : 'income logged this month'} (${fmt(basis.amount)}) · Change</button>` : ''}`
+    : !unbudgeted.length ? `<section class="card empty">
+        <b>Make your own categories ${fx('💗')}</b><br>Add the things you spend on, like Food or Rent, then give each one a budget. Whatever you don't budget stays in 🎈 Free spend.
+        <button class="btn" style="margin-top:12px" data-action="add-cat">+ Add categories</button></section>` : ''}
+
+    ${unbudgeted.length ? `<div class="sec-head"><h2>${ids.length ? 'No budget yet' : 'Give a category a budget'}</h2><button class="link" data-action="add-cat">+ Category</button></div>
+      <section class="card nb">
+        <div class="chips">${unbudgeted.map((g) => `<button class="chip" data-action="edit-budget" data-id="${g.id}">${esc(g.icon)} ${esc(g.name)} <span class="plus">＋</span></button>`).join('')}</div>
+        <div class="muted small" style="margin-top:10px">Tap one to give it a limit. Until then, its spending comes out of 🎈 Free spend.</div>
+      </section>` : ''}
+
+    <div class="sec-head"><h2>Bills & subscriptions</h2></div>
+    <section class="card list-card rec-list">${recEntryCards()}</section>
+    <button class="link manage-cats" data-action="manage-cats">Manage categories</button>`;
 }
 function openFreeDetail() {
   const c = catById(FREE);
@@ -1692,10 +1675,6 @@ function runTip(key, go, start, end) {
   else promoteFreeTag(s);
 }
 const last30 = () => [addDays(todayISO(), -29), todayISO()];
-function freeTipsCard() {
-  const tips = freeSuggestions(...last30());
-  return tips.length ? `<div class="card"><h2>💡 Ideas from your Free spend</h2><div class="muted small" style="margin:-4px 0 10px">From the last 30 days</div>${tipsHTML(tips, 'recent')}</div>` : '';
-}
 
 function reviewData(m) {
   const start = m + '-01', end = periodOf('monthly', start).end, today = todayISO();
@@ -1909,13 +1888,13 @@ function recEntryCards() {
   return `
     <button class="card cat-entry" data-action="manage-rec" data-kind="subs">
       <span class="ic">${fx('📺', '▶')}</span>
-      <span class="meta"><span class="t">Subscriptions${subs.length ? ` · ${fmt(subMonthly)}/mo` : ''}</span>
-        <span class="s">${subs.length ? `${subs.length} · ${line(subs, 'all paused')}` : 'Netflix, Spotify, iCloud…'}</span></span>
+      <span class="meta"><span class="t">Subscriptions</span>
+        <span class="s">${subs.length ? `${fmt(subMonthly)}/mo · ${line(subs, "all paused")}` : "Netflix, Spotify, iCloud…"}</span></span>
       <span class="link">${subs.length ? 'Manage' : '+ Add'}</span></button>
     <button class="card cat-entry" data-action="manage-rec" data-kind="recs">
       <span class="ic">${fx('🔁', '↻')}</span>
-      <span class="meta"><span class="t">Recurring & planned${recs.length && recMonthly ? ` · ${fmt(recMonthly)}/mo` : ''}</span>
-        <span class="s">${recs.length ? `${recs.length} · ${line(recs, 'all paused')}` : 'Rent, bills, salary, loan payments'}</span></span>
+      <span class="meta"><span class="t">Recurring & planned</span>
+        <span class="s">${recs.length ? `${recMonthly ? `${fmt(recMonthly)}/mo · ` : ""}${line(recs, "all paused")}` : "Rent, bills, salary, loan payments"}</span></span>
       <span class="link">${recs.length ? 'Manage' : '+ Add'}</span></button>`;
 }
 
