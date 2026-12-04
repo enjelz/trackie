@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.19.2';
+const APP_VERSION = '3.20.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -193,10 +193,17 @@ function compact(n) {
 
 /* ---------- State ---------- */
 // Everyone has their own categories, so a new Trackie starts with only the built-in Free spend.
-function defaultCategories() { return [freeCategory()]; }
+function defaultCategories() { return [freeCategory(), ...REC_CATS.map((c) => ({ ...c }))]; }
 // Built-in "Free spend": the money left after every budget is covered, to spend on anything.
 const FREE = 'free';
 const freeCategory = () => ({ id: FREE, name: 'Free spend', icon: '🎈', color: '#f472b6', type: 'expense', parentId: null, builtIn: true });
+// Built-in categories for Bills & subscriptions: set automatically by the bill form, never picked in Quick add.
+const SUBS = 'subs', BILLS = 'bills';
+const REC_CATS = [
+  { id: SUBS, name: 'Subscriptions', icon: '📺', color: '#a78bfa', type: 'expense', parentId: null, builtIn: true },
+  { id: BILLS, name: 'Bills', icon: '🧾', color: '#60a5fa', type: 'expense', parentId: null, builtIn: true },
+];
+const isRecCat = (id) => id === SUBS || id === BILLS;
 function defaultState() {
   return {
     version: 3,
@@ -272,16 +279,48 @@ function normalize(s) {
     if (!catIds.has(k) || !b || typeof b !== 'object') { delete out.budgets[k]; continue; }
     b.subs = b.subs && typeof b.subs === 'object' ? b.subs : {};
   }
-  // Subscriptions that went to a "Subscriptions" subcategory (e.g. under Fun) move to your main Subscriptions category, if you have one.
-  const mainSub = out.categories.find((c) => c.type === 'expense' && !c.parentId && /subscri/i.test(c.name));
-  if (mainSub) for (const r of out.recurring) { const c = out.categories.find((x) => x.id === r.catId); if (r.isSub && c?.parentId && /subscri/i.test(c.name)) r.catId = mainSub.id; }
+  useRecCats(out);
   pruneUnbudgeted(out);
   return out;
 }
 // A spending category exists only while it has a budget. Any without one is removed: its entries and
 // repeating payments go to Free spend (the old name is kept in the note), and the name comes back as a suggestion.
+// Subscriptions always go to the built-in Subscriptions category, other bills to Bills (with the entries they logged).
+// Your own "Subscriptions" or "Bills" category is folded into the built-in one (a subcategory's name is kept in the note).
+function useRecCats(s) {
+  for (const b of REC_CATS) {
+    const c = s.categories.find((x) => x.id === b.id);
+    if (c) Object.assign(c, { type: 'expense', parentId: null, builtIn: true }); else s.categories.push({ ...b });
+    delete s.budgets[b.id];
+  }
+  const into = new Map(); // old category id → [built-in id, name to keep in the note]
+  for (const g of s.categories) {
+    if (g.type !== 'expense' || g.parentId || g.builtIn) continue;
+    const to = /^subscriptions?$/i.test(g.name.trim()) ? SUBS : /^bills?(\s*(&|and)\s*utilities)?$/i.test(g.name.trim()) ? BILLS : null;
+    if (!to) continue;
+    into.set(g.id, [to, '']);
+    for (const c of s.categories) if (c.parentId === g.id) into.set(c.id, [to, c.name]);
+  }
+  for (const c of s.categories) if (isRecCat(c.parentId)) into.set(c.id, [c.parentId, c.name]);
+  const recTo = new Map();
+  for (const r of s.recurring) {
+    if (r.type !== 'expense') continue;
+    r.catId = r.isSub ? SUBS : BILLS;
+    recTo.set(r.id, r.catId);
+  }
+  for (const t of s.transactions) {
+    if (t.type !== 'expense') continue;
+    if (recTo.has(t.recurringId)) { t.catId = recTo.get(t.recurringId); continue; }
+    const hit = into.get(t.catId); if (!hit) continue;
+    const [to, name] = hit, note = String(t.note || '');
+    if (name && !note.toLowerCase().includes(name.toLowerCase())) t.note = note ? `${name} · ${note}` : name;
+    t.catId = to;
+  }
+  for (const id of into.keys()) { delete s.budgets[id]; for (const b of Object.values(s.budgets)) if (b?.subs) delete b.subs[id]; }
+  s.categories = s.categories.filter((c) => !into.has(c.id));
+}
 function pruneUnbudgeted(s) {
-  const gone = s.categories.filter((c) => c.type === 'expense' && !c.parentId && c.id !== FREE && !s.budgets[c.id]);
+  const gone = s.categories.filter((c) => c.type === 'expense' && !c.parentId && !c.builtIn && !s.budgets[c.id]);
   if (!gone.length) return;
   const known = new Set(EXPENSE_SUGGESTIONS.map(([n]) => n.toLowerCase()));
   const extra = Array.isArray(s.settings.extraSuggestions) ? s.settings.extraSuggestions.filter((x) => Array.isArray(x) && x[0]) : [];
@@ -1200,7 +1239,7 @@ function accountOptions(selected, { none } = {}) {
       .map((a) => `<option value="${a.id}" ${a.id === selected ? 'selected' : ''}>${esc(a.icon)} ${esc(a.name)}</option>`).join('');
 }
 function catOptions(type, selected, addNew = false) {
-  return groupsOf(type).map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>` +
+  return groupsOf(type).filter((g) => !isRecCat(g.id) || g.id === groupId(selected)).map((g) => `<option value="${g.id}" ${g.id === selected ? 'selected' : ''}>${esc(g.icon)} ${esc(g.name)}</option>` +
     childrenOf(g.id).map((s) => `<option value="${s.id}" ${s.id === selected ? 'selected' : ''}>    ${esc(s.icon)} ${esc(s.name)}</option>`).join('')).join('')
     + (addNew ? `<option value="__new:${type}">＋ New category…</option>` : '');
 }
@@ -1631,7 +1670,7 @@ function addBudgetCategories() {
       const typed = input.value.trim();
       const [name, icon] = typed ? [typed, null] : sugg[pick.slice(1)];
       const dup = groupsOf('expense').find((c) => c.name.toLowerCase() === name.toLowerCase());
-      if (dup) { toast(dup.id === FREE ? 'Free spend is built in' : `You already have ${dup.name}`); return; }
+      if (dup) { toast(dup.id === FREE ? 'Free spend is built in' : isRecCat(dup.id) ? `${dup.name} is built in: add them under Bills & subscriptions` : `You already have ${dup.name}`); return; }
       const id = addCategory(name, icon, 'expense');
       if (!id) return;
       close();
@@ -1709,7 +1748,7 @@ function openFreeDetail() {
     <h4>Spent freely this month</h4>
     <div class="breakdown small">
       ${row(`${c.icon} ${c.name}`, freeOnly)}
-      ${unb.map((x) => row(`${esc(x.g.icon)} ${esc(x.g.name)} <span class="muted">(no budget)</span>`, x.sp)).join('')}
+      ${unb.map((x) => row(`${esc(x.g.icon)} ${esc(x.g.name)} <span class="muted">${isRecCat(x.g.id) ? "(bills &amp; subscriptions)" : "(no budget)"}</span>`, x.sp)).join('')}
       ${overs.map((x) => row(`${esc(catById(x.gid).icon)} ${esc(catById(x.gid).name)} <span class="expense">went over</span>`, x.over)).join('')}
       ${st.planned ? row('🔁 Upcoming bills still to come', st.planned) : ''}
     </div>
@@ -1738,7 +1777,7 @@ function freeSuggestions(start, end) {
   const out = [];
   const by = {};
   for (const t of txs) {
-    const g = groupId(t.catId); if (g === FREE) continue;
+    const g = groupId(t.catId); if (g === FREE || isRecCat(g)) continue;
     (by[g] ||= { n: 0, sp: 0 }); by[g].n++; by[g].sp += t.amount;
   }
   for (const [gid, x] of Object.entries(by)) if (x.n >= 3 && !off.includes('b:' + gid)) out.push({ kind: 'budget', key: 'b:' + gid, gid, n: x.n, sp: round2(x.sp) });
@@ -2087,7 +2126,7 @@ function currencyOptions(selected) {
 function recentCats(type) {
   const seen = [];
   for (const t of sortTx(state.transactions)) {
-    if (t.type === type && catById(t.catId) && !seen.includes(t.catId)) seen.push(t.catId);
+    if (t.type === type && catById(t.catId) && !isRecCat(groupId(t.catId)) && !seen.includes(t.catId)) seen.push(t.catId);
     if (seen.length >= 6) break;
   }
   return seen;
@@ -2125,7 +2164,7 @@ function openTxForm(tx, opts = {}) {
     const drawCats = () => {
       const wrap = $('#q-cats', sh);
       if (st.type === 'transfer' || st.type === 'withdraw') { wrap.innerHTML = ''; return; }
-      const groups = groupsOf(st.type);
+      const groups = groupsOf(st.type).filter((c) => !isRecCat(c.id) || c.id === groupId(st.catId)); // bills & subscriptions log themselves
       if (!catById(st.catId) || catById(st.catId).type !== st.type) st.catId = null;
       const g = st.catId ? groupId(st.catId) : null;
       const recent = recentCats(st.type).filter((id) => id !== st.catId).slice(0, 5);
@@ -2274,6 +2313,7 @@ async function askExpectedIncome() {
 }
 function openBudgetForm(gid, opts = {}) {
   if (gid === FREE) return openFreeDetail();
+  if (isRecCat(gid)) return openRecManager();
   const g = catById(gid); if (!g) return;
   const existing = state.budgets[gid];
   const b = existing ? JSON.parse(JSON.stringify(existing)) : { period: 'monthly', mode: 'fixed', value: opts.value || 0, subs: {} };
@@ -2425,6 +2465,7 @@ function openBudgetForm(gid, opts = {}) {
 /* ----- Budget detail ----- */
 function openBudgetDetail(gid) {
   if (gid === FREE) return openFreeDetail();
+  if (isRecCat(gid)) return openRecManager();
   const g = catById(gid), b = state.budgets[gid];
   if (!b) return openBudgetForm(gid);
   const p = periodOf(b.period, todayISO());
@@ -2968,16 +3009,15 @@ function openRecForm(rec, opts = {}) {
     ${editing ? `<div class="btn-row" style="margin-top:10px"><button class="btn secondary" type="button" id="r-skip">Skip next</button>
       <button class="btn danger" type="button" id="r-del">Delete</button></div>` : ''}
   </form>`, (sh) => {
-    // A subscription goes to your Subscriptions category: a main category with that name first, then a subcategory.
-    const subCat = () => { const m = state.categories.filter((c) => c.type === 'expense' && /subscri/i.test(c.name)); return (m.find((c) => !c.parentId) || m[0])?.id; };
+    // Subscriptions and bills always go to the built-in Subscriptions or Bills category; only income picks one.
     const sync = () => {
       const t = r.type, isSub = kind === 'sub';
-      $('#r-cat-wrap', sh).hidden = !(t === 'expense' || t === 'income');
+      $('#r-cat-wrap', sh).hidden = t !== 'income'; // subscriptions and bills go to their own built-in category
       $('#r-goal-wrap', sh).hidden = t !== 'savings';
       $('#r-debt-wrap', sh).hidden = t !== 'debt';
       if ($('#r-presets-wrap', sh)) $('#r-presets-wrap', sh).hidden = !isSub;
-      if (t === 'expense' || t === 'income') {
-        if (!catById(r.catId) || catById(r.catId).type !== t) r.catId = (isSub && subCat()) || groupsOf(t)[0]?.id;
+      if (t === 'income') {
+        if (!catById(r.catId) || catById(r.catId).type !== t) r.catId = groupsOf(t)[0]?.id;
         $('#r-cat', sh).innerHTML = catOptions(t, r.catId, true);
       }
       const owedDebt = t === 'debt' && debtById($('#r-debt', sh).value)?.kind === 'owed';
@@ -3010,7 +3050,7 @@ function openRecForm(rec, opts = {}) {
       if (!hasAcc) return toast('Add an account in Wallet first');
       const data = { name, amount, type: r.type, isSub: kind === 'sub', icon: iconValue(sh, 'r-icon'), freq: $('#r-freq', sh).value, nextDue, day: Number(nextDue.slice(8, 10)),
         accountId: $('#r-acc', sh).value, auto: $('#r-auto', sh).checked, active: editing ? $('#r-active', sh).checked : true,
-        catId: r.type === 'expense' || r.type === 'income' ? $('#r-cat', sh).value : null,
+        catId: r.type === 'expense' ? (kind === 'sub' ? SUBS : BILLS) : r.type === 'income' ? $('#r-cat', sh).value : null,
         goalId: r.type === 'savings' ? $('#r-goal', sh).value : null,
         debtId: r.type === 'debt' ? $('#r-debt', sh).value : null };
       if (r.type === 'savings' && !goalById(data.goalId)) return toast('Create a savings goal first');
@@ -3156,7 +3196,8 @@ function catSuggestions(type, parent) {
   if (type === 'income') return INCOME_SUGGESTIONS.map(([n, ic]) => [n, ic]);
   // Your own categories that were removed (no budget) come first.
   const extra = (state.settings.extraSuggestions || []).filter(([n]) => !EXPENSE_SUGGESTIONS.some(([x]) => x.toLowerCase() === n.toLowerCase()));
-  return [...extra.map(([n, ic]) => [n, ic]), ...EXPENSE_SUGGESTIONS.map(([n, ic]) => [n, ic])];
+  // Subscriptions and Bills are built in (Bills & subscriptions), so they aren't offered.
+  return [...extra.map(([n, ic]) => [n, ic]), ...EXPENSE_SUGGESTIONS.map(([n, ic]) => [n, ic])].filter(([n]) => !/^(subscriptions?|bills?(\s*(&|and)\s*utilities)?)$/i.test(n));
 }
 function guessIcon(name) {
   const n = name.toLowerCase().trim();
@@ -3186,7 +3227,7 @@ async function createBudgetedCategory(name, icon) {
   name = String(name || '').replace(/\s+/g, ' ').trim().slice(0, 30);
   if (!name) return null;
   const dup = groupsOf('expense').find((c) => c.name.toLowerCase() === name.toLowerCase());
-  if (dup) return dup.id;
+  if (dup) { if (isRecCat(dup.id)) { toast(`${dup.name} is built in: add them under Bills & subscriptions`); return null; } return dup.id; }
   for (;;) {
     const v = await dialog({ icon: icon || guessIcon(name), title: `Monthly budget for ${name}`,
       message: 'A category is saved once it has a budget. You can change it or add brackets later in Budgets.', ok: 'Create', input: {} });
@@ -3274,7 +3315,7 @@ function openCatForm(cat, opts = {}) {
       <label class="field"><span>Name</span><input class="input" id="c-name" maxlength="30" placeholder="e.g. Pets" value="${esc(cat?.name || '')}" required></label>
     </div>
     <button class="btn" type="submit">${editing ? 'Save' : 'Add'}</button>
-    ${editing && cat.id !== FREE ? '<button class="btn danger" type="button" id="c-del">Delete</button>' : ''}
+    ${editing && !cat.builtIn ? '<button class="btn danger" type="button" id="c-del">Delete</button>' : ''}
     ${editing && cat.id === FREE ? '<div class="hint">Free spend is built in: it holds the money you haven\'t budgeted, for anything you like.</div>' : ''}
   </form>`, (sh) => {
     if (!editing && !parent) bindSeg($('#c-type', sh), (v) => { type = v; });
@@ -3326,6 +3367,7 @@ function openSubManager(gid) {
 }
 async function deleteCategory(c, done = null) {
   if (c.id === FREE) return toast('Free spend is built in, so it stays. You can rename it.');
+  if (c.builtIn) return toast(`${c.name} is built in for Bills & subscriptions, so it stays.`);
   let target;
   if (c.parentId) target = catById(c.parentId);
   else if (c.type === 'expense') target = catById(FREE); // its spending becomes Free spend

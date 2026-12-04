@@ -72,7 +72,7 @@ Trackie is a soft, simple budget planner that you install on your phone. You can
 - Record **any partial amount**, either toward the **total** (the oldest items are cleared first) or toward one specific item.
 
 ### 🔁 Bills & subscriptions
-- Every subscription (Netflix, Spotify, iCloud…) and bill (rent, internet…) is listed on Budgets, tagged Subscription or Bill, with what they cost each month and each year. **+ Add** asks only which of the two it is.
+- Every subscription (Netflix, Spotify, iCloud…) and bill (rent, internet…) is listed on Budgets, tagged Subscription or Bill, with what they cost each month and each year. **+ Add** asks only which of the two it is. Subscriptions are logged in the built-in 📺 **Subscriptions** category and bills in 🧾 **Bills**, so there is no category to pick. These two don't show in Quick add (bills and subscriptions log themselves, or with **Paid** on Home) and they have no budget of their own: what they cost comes out of 🎈 Free spend. A category you had named Subscriptions or Bills (or Bills & Utilities) was folded into them, with subcategory names kept in the entries' notes.
 - Each one repeats weekly, every 2 weeks, monthly, every 3 months or yearly, and is paid from (or received in) the account you choose. Its amount only leaves that account when the payment is logged.
 - Other things that repeat live where they belong: **Save automatically** on a savings goal, **Pay regularly** on a person in Owed & Debts, and **More → Preferences → Repeating income** for salary.
 - Upcoming payments appear on Home, below Budgets: every bill and subscription with its next date, plus income, savings and debt repeats due in the next 2 weeks, with a one-tap **Paid** button, or they can **log themselves automatically**. If you add one with a date that has already passed, Trackie asks whether you already paid it before logging anything. Entries without an account are marked "No account" in Activity, so you can tap one and pick the account.
@@ -134,7 +134,7 @@ The app is plain HTML, CSS and JavaScript, with no frameworks and no build step.
 
 **Run it locally:** serve the folder with any static web server and open it in a browser. Opening `index.html` directly works too, but then offline mode and installing are turned off.
 
-**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.19.2` → `3.19.3`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
+**Publish an update:** set `VERSION` in `sw.js` and `APP_VERSION` in `app.js` to the same new number (for example `3.20.0` → `3.20.1`), then push. Open apps notice the new version when they come back to the foreground and reload themselves, and **More → Update app** forces it. Users' data is always kept.
 
 **Screenshots:** pushing a change to `index.html`, `app.js`, `styles.css` or `icons/` runs a GitHub Action that opens the app in a phone-sized browser with made-up sample data, retakes the six screenshots, and commits them. You can also run it by hand from the **Actions** tab.
 
