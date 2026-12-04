@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.10.0';
+const APP_VERSION = '3.11.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -187,14 +187,18 @@ function defaultCategories() {
     cats.push({ id, name, icon, color, type: 'expense', parentId: null });
     subs.forEach(([n, ic], j) => cats.push({ id: `${id}s${j + 1}`, name: n, icon: ic, color, type: 'expense', parentId: id }));
   });
+  cats.push(freeCategory());
   DEFAULT_INCOME.forEach(([name, icon], i) =>
     cats.push({ id: 'i' + (i + 1), name, icon, color: PALETTE[(i + 3) % PALETTE.length], type: 'income', parentId: null }));
   return cats;
 }
+// Built-in "Free spend": the money left after every budget is covered, to spend on anything.
+const FREE = 'free';
+const freeCategory = () => ({ id: FREE, name: 'Free spend', icon: '🎈', color: '#f472b6', type: 'expense', parentId: null, builtIn: true });
 function defaultState() {
   return {
     version: 3,
-    settings: { currency: 'USD', theme: 'system', skin: 'angel', onboarded: false, weekStart: 1, expectedIncome: 0, lastAccountId: '' },
+    settings: { currency: 'USD', theme: 'system', skin: 'angel', onboarded: false, weekStart: 1, expectedIncome: 0, lastAccountId: '', freeSince: todayISO().slice(0, 7) + '-01' },
     accounts: [],
     categories: defaultCategories(),
     budgets: {}, moves: [], goals: [], debts: [], recurring: [], transactions: [],
@@ -259,6 +263,10 @@ function normalize(s) {
   for (const type of ['expense', 'income']) {
     if (!out.categories.some((c) => c.type === type)) out.categories.push(...d.categories.filter((c) => c.type === type));
   }
+  if (!out.categories.some((c) => c.id === FREE)) out.categories.push(freeCategory());
+  else { const f = out.categories.find((c) => c.id === FREE); Object.assign(f, { type: 'expense', parentId: null, builtIn: true }); }
+  delete out.budgets[FREE]; // Free spend is worked out, never a set limit
+  if (!out.settings.freeSince) out.settings.freeSince = todayISO().slice(0, 7) + '-01'; // no month-end card for months before it existed
   const catIds = new Set(out.categories.map((c) => c.id));
   for (const k of Object.keys(out.budgets)) {
     const b = out.budgets[k];
@@ -617,19 +625,27 @@ function plannedFor(pred, p) {
   }
   return round2(s);
 }
+/* Leftover moves (state.moves): { budgetId, period, amount, toKind, toId, toPeriod, date }.
+   toKind: 'budget' (toId = a budget, or the same one = roll over), 'free' (Free spend; old 'wallet' moves mean the same),
+   'savings' (toId = goal). Where a move ends up: toPeriod, or for old free moves the month it was made. */
+const outKind = (m) => (m.toKind === 'wallet' ? 'free' : (m.toKind === 'budget' && m.toId === m.budgetId) || (m.toKind === 'free' && m.budgetId === FREE) ? 'rollover' : m.toKind);
+const freeTarget = (m) => (m.toKind === 'free' || m.toKind === 'wallet') && (m.toPeriod || String(m.date || '').slice(0, 7));
+const LEFTOVER_MODES = [['ask', 'Ask me'], ['rollover', 'Roll over'], ['free', 'To Free spend']];
+const budgetOf = (gid) => (gid === FREE ? { period: 'monthly', mode: 'free', since: state.settings.freeSince, leftover: state.settings.freeLeftover || 'ask' } : state.budgets[gid]);
 function budgetStats(gid, p) {
+  if (gid === FREE) return freeStats(p);
   const key = `b|${gid}|${p.key}`;
   if (memo.has(key)) return memo.get(key);
   const b = state.budgets[gid];
   const base = budgetBase(gid, p);
-  let mIn = 0;
-  const out = { wallet: 0, savings: 0, budget: 0 };
+  let mIn = 0, rolledIn = 0;
+  const out = { free: 0, savings: 0, budget: 0, rollover: 0 };
   for (const m of state.moves) {
-    if (m.toKind === 'budget' && m.toId === gid && m.toPeriod === p.key) mIn += m.amount;
-    if (m.budgetId === gid && m.period === p.key) out[m.toKind] = (out[m.toKind] || 0) + m.amount;
+    if (m.toKind === 'budget' && m.toId === gid && m.toPeriod === p.key) { if (m.budgetId === gid) rolledIn += m.amount; else mIn += m.amount; }
+    if (m.budgetId === gid && m.period === p.key) { const k = outKind(m); out[k] = (out[k] || 0) + m.amount; }
   }
-  const mOut = out.wallet + out.savings + out.budget;
-  const available = round2(base + mIn - mOut);
+  const mOut = out.free + out.savings + out.budget + out.rollover;
+  const available = round2(base + mIn + rolledIn - mOut);
   const spent = spentBetween(p.start, p.end, (t) => groupId(t.catId) === gid);
   const left = round2(available - spent);
   const planned = plannedFor((c) => groupId(c) === gid, p);
@@ -637,27 +653,120 @@ function budgetStats(gid, p) {
   const daysLeft = today > p.end ? 0 : daysBetween(today < p.start ? p.start : today, p.end) + 1;
   const spendable = round2(left - planned);
   const res = {
-    gid, b, p, base, mIn: round2(mIn), out, mOut: round2(mOut), available, spent, left, planned, spendable, daysLeft,
+    gid, b, p, base, mIn: round2(mIn), rolledIn: round2(rolledIn), out, mOut: round2(mOut), available, spent, left, planned, spendable, daysLeft,
     perDay: daysLeft ? round2(Math.max(0, spendable) / daysLeft) : 0,
     pct: available > 0 ? (spent / available) * 100 : (spent > 0 ? 100 : 0),
   };
   memo.set(key, res);
   return res;
 }
-const currentStats = (gid) => budgetStats(gid, periodOf(state.budgets[gid].period, todayISO()));
+// Weeks that start in a month: a weekly budget's share of that month.
+function weeksStartingIn(m) {
+  const out = [];
+  for (let d = m + '-01'; d.startsWith(m); d = addDays(d, 1)) { const w = periodOf('weekly', d); if (w.start.startsWith(m) && !out.some((x) => x.key === w.key)) out.push(w); }
+  return out;
+}
+// Spending that comes out of Free spend: the Free spend category and any category without a budget.
+const isFreeCat = (catId) => { const g = groupId(catId); return g === FREE || (g && !state.budgets[g]); };
+/* Free spend for a month = income − everything budgeted − money saved directly + leftovers sent to it
+   − what was spent freely − what budgets went over. */
+function freeStats(p) {
+  const key = `f|${p.key}`;
+  if (memo.has(key)) return memo.get(key);
+  const m = p.key;
+  const income = incomeBasis(m);
+  let budgeted = 0, over = 0;
+  for (const gid of budgetIds()) {
+    const b = state.budgets[gid];
+    for (const bp of b.period === 'weekly' ? weeksStartingIn(m) : [p]) {
+      if (bp.start < (b.since || '9999')) continue;
+      const st = budgetStats(gid, bp);
+      budgeted += st.base;
+      if (st.left < 0) over += -st.left;
+    }
+  }
+  const fromMoves = new Set(state.moves.map((x) => x.txId).filter(Boolean));
+  const saved = sum(state.transactions.filter((t) => t.type === 'save' && t.date.startsWith(m) && !fromMoves.has(t.id)), (t) => (t.flow === 'out' ? -t.amount : t.amount));
+  let fromBudgets = 0, rolledIn = 0, mIn = 0;
+  const out = { free: 0, savings: 0, budget: 0, rollover: 0 };
+  for (const x of state.moves) {
+    if (freeTarget(x) === m) { if (x.budgetId === FREE) rolledIn += x.amount; else fromBudgets += x.amount; }
+    if (x.toKind === 'budget' && x.toId === FREE && x.toPeriod === m) mIn += x.amount;
+    if (x.budgetId === FREE && x.period === m) { const k = outKind(x); out[k] = (out[k] || 0) + x.amount; }
+  }
+  const mOut = out.savings + out.budget + out.rollover;
+  const base = round2(income.amount - budgeted - saved);
+  const available = round2(base + fromBudgets + rolledIn + mIn - mOut);
+  const spentFree = spentBetween(p.start, p.end, (t) => isFreeCat(t.catId));
+  const spent = round2(spentFree + over);
+  const left = round2(available - spent);
+  const planned = plannedFor((c) => isFreeCat(c), p);
+  const today = todayISO();
+  const daysLeft = today > p.end ? 0 : daysBetween(today < p.start ? p.start : today, p.end) + 1;
+  const spendable = round2(left - planned);
+  const res = {
+    gid: FREE, b: budgetOf(FREE), p, income, budgeted: round2(budgeted), saved: round2(saved), base,
+    fromBudgets: round2(fromBudgets), rolledIn: round2(rolledIn), mIn: round2(mIn), out, mOut: round2(mOut), available,
+    spentFree, over: round2(over), spent, left, planned, spendable, daysLeft,
+    perDay: daysLeft ? round2(Math.max(0, spendable) / daysLeft) : 0,
+    pct: available > 0 ? (spent / available) * 100 : (spent > 0 ? 100 : 0),
+  };
+  memo.set(key, res);
+  return res;
+}
+const currentStats = (gid) => budgetStats(gid, periodOf(budgetOf(gid).period, todayISO()));
 const budgetIds = () => Object.keys(state.budgets).filter((id) => catById(id));
 const pctClass = (pct) => (pct > 100 ? 'over' : pct >= 80 ? 'warn' : '');
 
-function leftoverPrompts() {
+// Last period's unused money, per budget (and Free spend), still waiting for a choice.
+function lastLeftovers() {
   const out = [];
-  for (const gid of budgetIds()) {
-    const b = state.budgets[gid];
+  for (const gid of [...budgetIds(), FREE]) {
+    const b = budgetOf(gid);
     const pp = prevPeriod(b.period, periodOf(b.period, todayISO()));
     if (pp.start < (b.since || '9999')) continue;
     const st = budgetStats(gid, pp);
     if (st.left > 0.009) out.push(st);
   }
   return out;
+}
+const leftoverPrompts = () => lastLeftovers().filter((st) => (st.b.leftover || 'ask') === 'ask');
+// Moves a leftover: kind 'rollover' (into the same budget's current period), 'free' (this month's Free spend),
+// 'budget' (another budget, toId) or 'savings' (goal toId, with a deposit entry from account acc).
+function leftoverMove(gid, periodKey, kind, amount, { toId = null, acc = null, auto = false } = {}) {
+  const b = budgetOf(gid);
+  const today = todayISO();
+  const m = { id: uid(), budgetId: gid, period: periodKey, amount: round2(amount), date: today };
+  if (auto) m.auto = true;
+  if (kind === 'rollover') {
+    Object.assign(m, gid === FREE ? { toKind: 'free', toPeriod: monthOf(today) } : { toKind: 'budget', toId: gid, toPeriod: periodOf(b.period, today).key });
+  } else if (kind === 'free') Object.assign(m, { toKind: 'free', toPeriod: monthOf(today) });
+  else if (kind === 'budget') Object.assign(m, { toKind: 'budget', toId, toPeriod: periodOf(budgetOf(toId).period, today).key });
+  else if (kind === 'savings') {
+    const tx = { id: uid(), type: 'save', flow: 'in', amount: m.amount, goalId: toId, accountId: acc, date: today,
+      note: `Unused ${catById(gid)?.name || ''} money`, createdAt: Date.now() };
+    state.transactions.push(tx);
+    Object.assign(m, { toKind: 'savings', toId, txId: tx.id });
+  }
+  state.moves.push(m);
+  return m;
+}
+function undoMove(m) {
+  state.moves = state.moves.filter((x) => x.id !== m.id);
+  if (m.txId) state.transactions = state.transactions.filter((t) => t.id !== m.txId);
+  save(); render();
+}
+// Budgets set to "Roll over" or "To Free spend" handle last period's leftover on their own.
+function autoLeftovers() {
+  const done = [];
+  for (const st of lastLeftovers()) {
+    const mode = st.b.leftover || 'ask';
+    if (mode === 'ask' || (mode === 'free' && st.gid === FREE)) continue;
+    leftoverMove(st.gid, st.p.key, mode, st.left, { auto: true });
+    done.push(`${catById(st.gid)?.name}: ${fmt(st.left)} ${mode === 'rollover' ? 'rolled over' : 'to Free spend'}`);
+  }
+  if (done.length) save();
+  return done;
 }
 
 /* ---------- Toast ---------- */
@@ -1184,12 +1293,14 @@ function viewHome() {
 function leftoverBanners() {
   return leftoverPrompts().map((st) => {
     const c = catById(st.gid);
-    const when = st.b.period === 'weekly' ? 'last week' : 'last month';
+    const when = st.b.period === 'weekly' ? 'last week' : esc(monthLabel(st.p.key, 'long').split(' ')[0]);
+    const btn = (kind, label, on = false) => `<button class="chip ${on ? 'on' : ''}" data-action="left-${kind}" data-id="${st.gid}" data-period="${st.p.key}">${label}</button>`;
     return `<div class="banner">
-      <span class="bi">${fx('✨', '↩')}</span>
-      <span class="bt"><b>${fmt(st.left)}</b> unused from ${when}'s ${esc(c.icon)} ${esc(c.name)} budget.</span>
+      <span class="bi">${esc(c.icon)}</span>
+      <span class="bt"><b>${esc(c.name)}: ${fmt(st.left)}</b> left from ${when}. What should happen to it?</span>
       <span class="bb">
-        <button class="chip on" data-action="left-wallet" data-id="${st.gid}" data-period="${st.p.key}">Back to wallet</button>
+        ${btn('rollover', st.gid === FREE ? 'Roll over' : `Roll over to ${st.b.period === 'weekly' ? 'this week' : 'this month'}`, true)}
+        ${st.gid === FREE ? '' : btn('free', 'To Free spend')}
         <button class="chip" data-action="move-left" data-id="${st.gid}" data-period="${st.p.key}">Save or move…</button>
       </span>
     </div>`;
@@ -1223,14 +1334,14 @@ function budgetSnapshot() {
     return `<section class="card"><div class="card-head"><h2>Budgets</h2></div>
       <div class="empty">Give your money a plan ${fx('💗')}<br><button class="link" data-action="go-tab" data-tab="budgets">Set up a budget</button></div></section>`;
   }
-  const rows = ids.map(currentStats).sort((a, b) => b.pct - a.pct).slice(0, 4);
+  const rows = [currentStats(FREE), ...ids.map(currentStats).sort((a, b) => b.pct - a.pct).slice(0, 4)];
   return `<section class="card">
     <div class="card-head"><h2>Budgets</h2><button class="link" data-action="go-tab" data-tab="budgets">See all</button></div>
     ${rows.map((st) => {
       const c = catById(st.gid);
       return `<button class="mini-budget" data-action="budget-detail" data-id="${st.gid}">
         <div class="row between"><span>${esc(c.icon)} ${esc(c.name)}</span>
-          <span class="small ${st.left < 0 ? 'expense' : 'muted'}">${st.left >= 0 ? `${fmt(st.left)} left` : `${fmt(-st.left)} over`} · ${Math.round(st.pct)}%</span></div>
+          <span class="small ${st.left < 0 ? 'expense' : 'muted'}">${st.left >= 0 ? `${fmt(st.left)} left` : `${fmt(-st.left)} ${st.gid === FREE ? "short" : "over"}`} · ${Math.round(st.pct)}%</span></div>
         ${bar(st.pct, pctClass(st.pct))}
       </button>`;
     }).join('')}
@@ -1342,8 +1453,10 @@ function bindActivityFilters() {
 /* ===================== BUDGETS ===================== */
 function movedSummary(st) {
   const parts = [];
+  if (st.rolledIn > 0) parts.push(`+${fmt(st.rolledIn)} rolled over`);
   if (st.mIn > 0) parts.push(`+${fmt(st.mIn)} moved in`);
-  if (st.out.wallet > 0) parts.push(`${fmt(st.out.wallet)} back to wallet`);
+  if (st.out.free > 0) parts.push(`${fmt(st.out.free)} to Free spend`);
+  if (st.out.rollover > 0) parts.push(`${fmt(st.out.rollover)} rolled over`);
   if (st.out.savings > 0) parts.push(`${fmt(st.out.savings)} to savings`);
   if (st.out.budget > 0) parts.push(`${fmt(st.out.budget)} to other budgets`);
   return parts.join(' · ');
@@ -1356,7 +1469,7 @@ function viewBudgets() {
   const totalLeft = round2(totalAvail - totalSpent);
   const totalPlanned = sum(stats, (s) => s.planned);
   const totalPct = totalAvail > 0 ? (totalSpent / totalAvail) * 100 : 0;
-  const unbudgeted = groupsOf('expense').filter((g) => !state.budgets[g.id]);
+  const unbudgeted = groupsOf('expense').filter((g) => !state.budgets[g.id] && g.id !== FREE);
   const usesPct = ids.some((id) => state.budgets[id].mode === 'percent');
   const basis = incomeBasis(monthOf(todayISO()));
 
@@ -1392,18 +1505,20 @@ function viewBudgets() {
 
   return `
     ${ids.length ? `<section class="hero soft">
-      <div class="label">Left to spend this period</div>
+      <div class="label">Left in your budgets</div>
       <div class="big">${fmt(totalLeft)}</div>
       ${bar(totalPct, pctClass(totalPct))}
       <div class="row between small" style="margin-top:8px"><span>${fmt(totalSpent)} spent of ${fmt(totalAvail)}</span><span>${Math.round(totalPct)}% used</span></div>
       ${totalPlanned > 0 ? `<div class="small" style="margin-top:4px">🔁 ${fmt(totalPlanned)} of bills still coming</div>` : ''}
     </section>` : ''}
     ${leftoverBanners()}
+    ${freeCard()}
     ${usesPct ? `<button class="note-card" data-action="income-basis">💡 Percentage budgets use ${basis.source === 'expected'
       ? `your expected monthly income of <b>${fmt(basis.amount)}</b>` : `income logged this month: <b>${fmt(basis.amount)}</b>`}. <span class="link">Change</span></button>` : ''}
     ${ids.length ? stats.map(card).join('') : `<div class="card empty">No budgets yet ${fx('💗')}<br>Pick a category below to give it a weekly or monthly limit.</div>`}
     ${unbudgeted.length ? `<section class="card">
       <h2>Not budgeted yet</h2>
+      <p class="muted small" style="margin-top:-4px">Spending in these comes out of 🎈 Free spend.</p>
       ${unbudgeted.map((g) => {
         const sp = spentBetween(monthOf(todayISO()) + '-01', todayISO(), (t) => groupId(t.catId) === g.id);
         return `<div class="cat-row"><span class="ic" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
@@ -1413,7 +1528,93 @@ function viewBudgets() {
     </section>` : ''}
     ${recEntryCards()}
     <button class="btn secondary cats-btn" data-action="manage-cats">Manage categories</button>
-    <p class="muted small center">Unused budget money never piles into next period — return it to your wallet, save it, or give it to another budget.</p>`;
+    <p class="muted small center">Each budget starts fresh every period. Leftovers wait for your choice: roll them over, send them to Free spend, or save them.</p>`;
+}
+// Free spend: everything not budgeted, for anything you like.
+function freeCard() {
+  const st = currentStats(FREE);
+  const c = catById(FREE);
+  const noIncome = !(st.income.amount > 0);
+  return `<button class="budget-card free-card" data-action="free-detail">
+    <div class="bc-top">
+      <span class="ic" style="--c:${esc(c.color)}">${esc(c.icon)}</span>
+      <span class="bc-name"><b>${esc(c.name)}</b><span class="muted small">${esc(periodLabel('monthly', st.p))} · money not budgeted, for anything</span></span>
+      <span class="bc-pct ${pctClass(st.pct)}">${Math.round(st.pct)}%</span>
+    </div>
+    ${bar(st.pct, pctClass(st.pct))}
+    <div class="bc-nums">
+      <span><span class="muted">Spent</span><b>${fmt(st.spent)}</b></span>
+      <span><span class="muted">Free</span><b>${fmt(st.available)}</b></span>
+      <span><span class="muted">${st.left >= 0 ? 'Left' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}">${fmt(Math.abs(st.left))}</b></span>
+    </div>
+    <div class="bc-foot muted">${noIncome ? 'Log your income (or set your expected income) to see your Free spend.'
+      : `${fmt(st.income.amount)} ${st.income.source === 'expected' ? 'expected income' : 'income'} − ${fmt(st.budgeted)} budgeted${st.saved ? ` − ${fmt(st.saved)} saved` : ''}${st.fromBudgets + st.rolledIn > 0 ? ` + ${fmt(st.fromBudgets + st.rolledIn)} leftovers` : ''}${st.over ? ` · ${fmt(st.over)} covered budgets that went over` : ''}`}</div>
+    ${st.daysLeft && st.left > 0 ? `<div class="bc-foot"><b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day` : ''}</div>` : ''}
+    ${st.available < 0 ? `<div class="bc-foot expense">Your budgets add up to more than your income this month.</div>` : ''}
+  </button>`;
+}
+function openFreeDetail() {
+  const c = catById(FREE);
+  const p = periodOf('monthly', todayISO());
+  const st = freeStats(p);
+  const overs = budgetIds().map((gid) => ({ gid, over: (state.budgets[gid].period === 'weekly' ? weeksStartingIn(p.key) : [p])
+    .filter((bp) => bp.start >= (state.budgets[gid].since || '9999')).reduce((s, bp) => s + Math.max(0, -budgetStats(gid, bp).left), 0) }))
+    .filter((x) => x.over > 0.009);
+  const unb = groupsOf('expense').filter((g) => g.id !== FREE && !state.budgets[g.id])
+    .map((g) => ({ g, sp: spentBetween(p.start, p.end, (t) => groupId(t.catId) === g.id) })).filter((x) => x.sp > 0);
+  const freeOnly = spentBetween(p.start, p.end, (t) => groupId(t.catId) === FREE);
+  const history = [];
+  for (let pp = prevPeriod('monthly', p), i = 0; i < 6 && pp.start >= (state.settings.freeSince || '9999'); i++, pp = prevPeriod('monthly', pp)) history.push(freeStats(pp));
+  const tx = sortTx(state.transactions.filter((t) => t.type === 'expense' && t.date >= p.start && t.date <= p.end && isFreeCat(t.catId)));
+  const row = (label, v, sign = '') => `<div><span>${label}</span><span>${sign}${fmt(v)}</span></div>`;
+  openSheet(`${c.icon} ${c.name}`, `
+    <div class="muted small" style="margin:-8px 0 12px">${esc(periodLabel('monthly', p))} · the money left after your budgets, to spend on anything</div>
+    <div class="ring-row">
+      ${ring(st.pct)}
+      <div class="ring-stats">
+        <div><span class="muted small">${st.left >= 0 ? 'Left' : 'Short'}</span><b class="${st.left < 0 ? 'expense' : 'income'}" style="font-size:24px">${fmt(Math.abs(st.left))}</b></div>
+        <div class="small">${fmt(st.spent)} spent of ${fmt(st.available)}</div>
+        ${st.daysLeft && st.left > 0 ? `<div class="small"><b>${fmt(Math.max(0, st.spendable))}</b> spendable${st.daysLeft > 1 ? ` · ${fmt(st.perDay)}/day for ${st.daysLeft} days` : ' today'}</div>` : ''}
+      </div>
+    </div>
+    <h4>How it's worked out</h4>
+    <div class="breakdown small">
+      ${row(st.income.source === 'expected' ? 'Expected monthly income' : 'Income logged this month', st.income.amount)}
+      ${row('Set aside in budgets', st.budgeted, '−')}
+      ${st.saved > 0 ? row('Put into savings', st.saved, '−') : st.saved < 0 ? row('Taken out of savings', -st.saved, '+') : ''}
+      ${st.fromBudgets ? row('Leftovers sent here', st.fromBudgets, '+') : ''}
+      ${st.rolledIn ? row('Rolled over from last month', st.rolledIn, '+') : ''}
+      ${st.mIn ? row('Moved in from budgets', st.mIn, '+') : ''}
+      ${st.mOut ? row('Moved out (rolled over, saved, other budgets)', st.mOut, '−') : ''}
+      <div><span><b>Free to spend</b></span><span><b>${fmt(st.available)}</b></span></div>
+    </div>
+    <h4>Spent from Free spend</h4>
+    <div class="breakdown small">
+      ${row(`${c.icon} ${c.name}`, freeOnly)}
+      ${unb.map((x) => row(`${esc(x.g.icon)} ${esc(x.g.name)} <span class="muted">(no budget)</span>`, x.sp)).join('')}
+      ${overs.map((x) => row(`${esc(catById(x.gid).icon)} ${esc(catById(x.gid).name)} <span class="expense">went over</span>`, x.over)).join('')}
+      ${st.planned ? row('🔁 Upcoming bills still to come', st.planned) : ''}
+    </div>
+    <div class="field" style="margin-top:14px"><span>Free spend left when the month ends</span>${seg([['ask', 'Ask me'], ['rollover', 'Roll over']], state.settings.freeLeftover || 'ask', 'f-left')}</div>
+    <div class="btn-row" style="margin:12px 0 4px">
+      <button class="btn secondary" data-x="income">${state.settings.expectedIncome > 0 ? 'Change expected income' : 'Set expected income'}</button>
+      <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Move unused money</button>
+    </div>
+    ${history.length ? `<h4>Past months</h4>${history.map((h) => `<div class="hist-row">
+      <span><b>${esc(periodLabel('monthly', h.p))}</b><span class="muted small">${fmt(h.spent)} of ${fmt(h.available)}${h.out.rollover ? ` · ${fmt(h.out.rollover)} rolled over` : ''}${h.out.savings ? ` · ${fmt(h.out.savings)} saved` : ''}</span></span>
+      <span class="${h.left < 0 ? 'expense' : 'income'} small">${h.left >= 0 ? fmt(h.left) + ' left' : fmt(-h.left) + ' short'}</span>
+      ${h.left > 0.009 ? `<button class="chip small-chip" data-x="move-past" data-period="${h.p.key}">Move</button>` : '<span></span>'}
+    </div>`).join('')}` : ''}
+    ${tx.length ? `<h4>This month</h4><ul class="tx-list">${tx.slice(0, 15).map((t) => txItem(t, true)).join('')}</ul>` : ''}
+  `, (sh) => {
+    bindSeg($('#f-left', sh), (v) => { state.settings.freeLeftover = v; save(); toast(v === 'rollover' ? 'Unused Free spend will roll over each month' : 'Trackie will ask each month'); });
+    sh.addEventListener('click', async (e) => {
+      const x = e.target.closest('[data-x]'); if (!x) return;
+      if (x.dataset.x === 'income') { if (await askExpectedIncome()) { render(); openFreeDetail(); } }
+      if (x.dataset.x === 'move') openMoveForm(FREE, p.key, 'savings');
+      if (x.dataset.x === 'move-past') openMoveForm(FREE, x.dataset.period, 'rollover');
+    });
+  });
 }
 
 /* ===================== WALLET ===================== */
@@ -1775,7 +1976,7 @@ function openSimpleTxEdit(tx) {
 
 /* ----- Budget form ----- */
 async function askExpectedIncome() {
-  const v = await dialog({ icon: '💡', title: 'Expected monthly income', message: 'Percentage budgets are calculated from this. Leave it empty to use the income you actually log each month.',
+  const v = await dialog({ icon: '💡', title: 'Expected monthly income', message: 'Percentage budgets and Free spend are worked out from this. Leave it empty to use the income you actually log each month.',
     ok: 'Save', input: { value: state.settings.expectedIncome ? groupNum(String(state.settings.expectedIncome)) : '' } });
   if (v === null) return false;
   state.settings.expectedIncome = num(v) > 0 ? num(v) : 0;
@@ -1783,6 +1984,7 @@ async function askExpectedIncome() {
   return true;
 }
 function openBudgetForm(gid) {
+  if (gid === FREE) return openFreeDetail();
   const g = catById(gid); if (!g) return;
   const existing = state.budgets[gid];
   const b = existing ? JSON.parse(JSON.stringify(existing)) : { period: 'monthly', mode: 'fixed', value: 0, subs: {} };
@@ -1800,6 +2002,8 @@ function openBudgetForm(gid) {
     <div class="field"><span>Budget type</span>${seg([['fixed', 'Fixed amount'], ['percent', '% of income']], b.mode, 'b-mode')}</div>
     <div class="field"><span id="b-val-label"></span>${calcHTML('b-value', b.value, { percent: b.mode === 'percent' })}</div>
     <div class="hint" id="b-preview"></div>
+    <div class="field" style="margin-top:14px"><span id="b-left-label"></span>${seg(LEFTOVER_MODES, b.leftover || 'ask', 'b-left')}</div>
+    <div class="hint" id="b-left-hint"></div>
     <div class="field" style="margin-top:14px"><span>Subcategory brackets (optional)</span>
       <div class="hint" style="margin:0 0 6px">Split this budget into smaller limits — an amount or a % of this budget.</div>
       <div id="b-subs">${subsHtml() || '<div class="muted small">No subcategories yet.</div>'}</div>
@@ -1838,7 +2042,16 @@ function openBudgetForm(gid) {
       $('#b-subtotal', sh).innerHTML = allocated ? `Brackets: ${fmt(allocated)} of ${fmt(total)}${allocated > total + 0.009 ? ' <span class="expense">— more than the budget</span>' : ` · ${fmt(total - allocated)} unallocated`}` : '';
     };
     preview();
-    bindSeg($('#b-period', sh), (v) => { b.period = v; preview(); });
+    const leftHint = () => {
+      const per = b.period === 'weekly' ? 'week' : 'month';
+      $('#b-left-hint', sh).textContent = { ask: `Trackie asks you at the start of each ${per}: roll it over, send it to Free spend, or save it.`,
+        rollover: `Unused money is added on top of next ${per}'s budget automatically.`,
+        free: `Unused money goes to Free spend automatically, to use on anything.` }[b.leftover || 'ask'];
+      $('#b-left-label', sh).textContent = `Money left when the ${per} ends`;
+    };
+    leftHint();
+    bindSeg($('#b-left', sh), (v) => { b.leftover = v; leftHint(); });
+    bindSeg($('#b-period', sh), (v) => { b.period = v; preview(); leftHint(); });
     bindSeg($('#b-mode', sh), (v) => {
       b.mode = v;
       if (v === 'percent') calc.setAttribute('data-percent', ''); else calc.removeAttribute('data-percent');
@@ -1868,7 +2081,7 @@ function openBudgetForm(gid) {
       if (!(value > 0)) return toast(b.mode === 'percent' ? 'Enter a percentage' : 'Enter an amount');
       if (b.mode === 'percent' && value > 100) return toast('Percent must be 100 or less');
       const since = existing && existing.period === b.period ? existing.since : periodOf(b.period, todayISO()).start;
-      state.budgets[gid] = { period: b.period, mode: b.mode, value, subs: b.subs, since };
+      state.budgets[gid] = { period: b.period, mode: b.mode, value, subs: b.subs, since, leftover: b.leftover || 'ask' };
       save(); closeSheet(); render(); toast(`Budget saved ${fx('💗')}`);
     });
     $('#b-remove', sh)?.addEventListener('click', async () => {
@@ -1881,6 +2094,7 @@ function openBudgetForm(gid) {
 
 /* ----- Budget detail ----- */
 function openBudgetDetail(gid) {
+  if (gid === FREE) return openFreeDetail();
   const g = catById(gid), b = state.budgets[gid];
   if (!b) return openBudgetForm(gid);
   const p = periodOf(b.period, todayISO());
@@ -1903,8 +2117,9 @@ function openBudgetDetail(gid) {
     </div>
     <div class="breakdown small">
       <div><span>Base budget${b.mode === 'percent' ? ` (${b.value}% of income)` : ''}</span><span>${fmt(st.base)}</span></div>
+      ${st.rolledIn ? `<div><span>Rolled over from last ${b.period === 'weekly' ? 'week' : 'month'}</span><span>+${fmt(st.rolledIn)}</span></div>` : ''}
       ${st.mIn ? `<div><span>Moved in from other budgets</span><span>+${fmt(st.mIn)}</span></div>` : ''}
-      ${st.out.wallet ? `<div><span>Returned to wallet</span><span>−${fmt(st.out.wallet)}</span></div>` : ''}
+      ${st.out.free ? `<div><span>Sent to Free spend</span><span>−${fmt(st.out.free)}</span></div>` : ''}
       ${st.out.savings ? `<div><span>Moved to savings</span><span>−${fmt(st.out.savings)}</span></div>` : ''}
       ${st.out.budget ? `<div><span>Moved to other budgets</span><span>−${fmt(st.out.budget)}</span></div>` : ''}
       ${st.planned ? `<div><span>🔁 Upcoming bills this period</span><span>${fmt(st.planned)}</span></div>` : ''}
@@ -1921,7 +2136,7 @@ function openBudgetDetail(gid) {
       <button class="btn" data-x="move" ${st.left > 0 ? '' : 'disabled'}>Move unused money</button>
     </div>
     ${history.length ? `<h4>Past periods</h4>${history.map((h) => `<div class="hist-row">
-      <span><b>${esc(periodLabel(b.period, h.p))}</b><span class="muted small">${fmt(h.spent)} of ${fmt(h.available)}${h.out.wallet ? ` · ${fmt(h.out.wallet)} back to wallet` : ''}${h.out.savings ? ` · ${fmt(h.out.savings)} saved` : ''}</span></span>
+      <span><b>${esc(periodLabel(b.period, h.p))}</b><span class="muted small">${fmt(h.spent)} of ${fmt(h.available)}${h.out.rollover ? ` · ${fmt(h.out.rollover)} rolled over` : ''}${h.out.free ? ` · ${fmt(h.out.free)} to Free spend` : ''}${h.out.savings ? ` · ${fmt(h.out.savings)} saved` : ''}</span></span>
       <span class="${h.left < 0 ? 'expense' : 'income'} small">${h.left >= 0 ? fmt(h.left) + ' left' : fmt(-h.left) + ' over'}</span>
       ${h.left > 0.009 ? `<button class="chip small-chip" data-x="move-past" data-period="${h.p.key}">Move</button>` : '<span></span>'}
     </div>`).join('')}` : ''}
@@ -1945,44 +2160,45 @@ function ring(pct) {
 
 /* ----- Unused budget money: back to wallet, into savings, or to another budget ----- */
 const periodFromKey = (period, key) => periodOf(period, key.length === 7 ? key + '-01' : key);
-function returnToWallet(gid, periodKey) {
-  const b = state.budgets[gid]; if (!b) return;
-  const p = periodFromKey(b.period, periodKey);
-  const st = budgetStats(gid, p);
+// One-tap choices on the month-end card: roll over, or send to Free spend.
+function quickLeftover(gid, periodKey, kind) {
+  const b = budgetOf(gid); if (!b) return;
+  const st = budgetStats(gid, periodFromKey(b.period, periodKey));
   if (!(st.left > 0)) return;
-  const acc = lastAccount();
-  const m = { id: uid(), budgetId: gid, period: p.key, amount: st.left, toKind: 'wallet', toId: acc, date: todayISO() };
-  state.moves.push(m);
+  const m = leftoverMove(gid, st.p.key, kind, st.left);
   save(); render();
-  toast(`${fmt(m.amount)} is back in your wallet — free to spend`, () => {
-    state.moves = state.moves.filter((x) => x.id !== m.id); save(); render();
-  });
+  const name = catById(gid)?.name || '';
+  toast(kind === 'rollover' ? `${fmt(m.amount)} rolled over into this ${b.period === 'weekly' ? "week's" : "month's"} ${name}` : `${fmt(m.amount)} added to Free spend`, () => undoMove(m));
 }
-function openMoveForm(gid, periodKey, preset = 'wallet') {
-  const g = catById(gid), b = state.budgets[gid];
+function openMoveForm(gid, periodKey, preset = 'free') {
+  const g = catById(gid), b = budgetOf(gid);
+  if (!g || !b) return;
   const p = periodFromKey(b.period, periodKey);
   const st = budgetStats(gid, p);
   if (!(st.left > 0)) return toast('Nothing unused to move');
+  const past = p.end < todayISO();
   const otherBudgets = budgetIds().filter((id) => id !== gid);
-  openSheet('Unused budget money', `<form id="m-form">
+  const opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
+  openSheet('Unused money', `<form id="m-form">
     <p class="muted small" style="margin-top:-6px">${esc(g.icon)} ${esc(g.name)} · ${esc(periodLabel(b.period, p))} — ${fmt(st.left)} unused</p>
     ${calcHTML('m-amount', st.left)}
     <label class="field"><span>Where should it go?</span><select class="input" id="m-dest">
-      <option value="wallet:" ${preset === 'wallet' ? 'selected' : ''}>👛 Back to my wallet (free to spend)</option>
-      ${state.goals.length ? `<optgroup label="Savings goals">${state.goals.map((x, i) => `<option value="savings:${x.id}" ${preset === 'savings' && i === 0 ? 'selected' : ''}>${esc(x.icon)} ${esc(x.name)}</option>`).join('')}</optgroup>` : ''}
-      ${otherBudgets.length ? `<optgroup label="Another budget (this period)">${otherBudgets.map((id) => { const c = catById(id); return `<option value="budget:${id}">${esc(c.icon)} ${esc(c.name)}</option>`; }).join('')}</optgroup>` : ''}
+      ${past ? opt('rollover:', `↪ Roll over into ${b.period === 'weekly' ? 'this week' : 'this month'}`, preset === 'rollover') : ''}
+      ${gid === FREE ? '' : opt('free:', '🎈 To Free spend', preset === 'free')}
+      ${state.goals.length ? `<optgroup label="Savings goals">${state.goals.map((x, i) => opt(`savings:${x.id}`, `${esc(x.icon)} ${esc(x.name)}`, preset === 'savings' && i === 0)).join('')}</optgroup>` : ''}
+      ${otherBudgets.length ? `<optgroup label="Another budget (this period)">${otherBudgets.map((id) => { const c = catById(id); return opt(`budget:${id}`, `${esc(c.icon)} ${esc(c.name)}`); }).join('')}</optgroup>` : ''}
     </select></label>
-    <label class="field" id="m-acc-wrap"><span id="m-acc-label"></span><select class="input" id="m-acc">${accountOptions(lastAccount(), { none: state.accounts.length ? "Don't change account balances" : 'No accounts yet' })}</select></label>
+    <label class="field" id="m-acc-wrap"><span>Take the money from</span><select class="input" id="m-acc">${accountOptions(lastAccount(), { none: state.accounts.length ? "Don't change account balances" : 'No accounts yet' })}</select></label>
     <div class="hint" id="m-hint"></div>
     ${!state.goals.length ? '<div class="hint">Tip: create a savings goal in Wallet → Savings to save unused money.</div>' : ''}
     <button class="btn" type="submit">Move money</button>
   </form>`, (sh) => {
     const sync = () => {
       const kind = $('#m-dest', sh).value.split(':')[0];
-      $('#m-acc-wrap', sh).hidden = kind === 'budget';
-      $('#m-acc-label', sh).textContent = kind === 'wallet' ? 'Which wallet?' : 'Take the money from';
-      $('#m-hint', sh).textContent = kind === 'wallet' ? 'The money stays in your account and is no longer tied to this budget.'
-        : kind === 'savings' ? 'The money is set aside in your savings goal.' : "It's added to that budget's current limit.";
+      $('#m-acc-wrap', sh).hidden = kind !== 'savings';
+      $('#m-hint', sh).textContent = { rollover: `It's added on top of this period's ${g.name} budget, for this period only.`,
+        free: "It's added to this month's Free spend, to use on anything.", savings: 'The money is set aside in your savings goal.',
+        budget: "It's added to that budget's current limit." }[kind] || '';
     };
     sync(); $('#m-dest', sh).addEventListener('change', sync);
     $('#m-form', sh).addEventListener('submit', (e) => {
@@ -1990,17 +2206,10 @@ function openMoveForm(gid, periodKey, preset = 'wallet') {
       const amount = calcValue($('#m-amount', sh));
       if (!(amount > 0) || amount > st.left + 0.001) return toast(`Enter up to ${fmt(st.left)}`);
       const [kind, id] = $('#m-dest', sh).value.split(':');
-      const acc = $('#m-acc', sh).value || null;
-      const m = { id: uid(), budgetId: gid, period: p.key, amount, toKind: kind, toId: kind === 'wallet' ? acc : id, date: todayISO() };
-      if (kind === 'budget') m.toPeriod = periodOf(state.budgets[id].period, todayISO()).key;
-      if (kind === 'savings') {
-        const tx = { id: uid(), type: 'save', flow: 'in', amount, goalId: id, accountId: acc, date: todayISO(),
-          note: `Unused ${g.name} budget`, createdAt: Date.now() };
-        state.transactions.push(tx); m.txId = tx.id;
-      }
-      state.moves.push(m);
+      const m = leftoverMove(gid, p.key, kind, amount, { toId: id || null, acc: $('#m-acc', sh).value || null });
       save(); closeSheet(); render();
-      toast(kind === 'wallet' ? `${fmt(amount)} is back in your wallet` : `Moved ${fmt(amount)} to ${kind === 'budget' ? catById(id).name : goalById(id).name} ${fx('✨')}`);
+      toast(kind === 'rollover' ? `${fmt(amount)} rolled over` : kind === 'free' ? `${fmt(amount)} added to Free spend`
+        : `Moved ${fmt(amount)} to ${kind === 'budget' ? catById(id).name : goalById(id).name} ${fx('✨')}`, () => undoMove(m));
     });
   });
 }
@@ -2542,7 +2751,8 @@ function openCatForm(cat, opts = {}) {
       <label class="field"><span>Name</span><input class="input" id="c-name" maxlength="30" placeholder="e.g. Pets" value="${esc(cat?.name || '')}" required></label>
     </div>
     <button class="btn" type="submit">${editing ? 'Save' : 'Add'}</button>
-    ${editing ? '<button class="btn danger" type="button" id="c-del">Delete</button>' : ''}
+    ${editing && cat.id !== FREE ? '<button class="btn danger" type="button" id="c-del">Delete</button>' : ''}
+    ${editing && cat.id === FREE ? '<div class="hint">Free spend is built in: it holds the money you haven\'t budgeted, for anything you like.</div>' : ''}
   </form>`, (sh) => {
     if (!editing && !parent) bindSeg($('#c-type', sh), (v) => { type = v; });
     $('#c-form', sh).addEventListener('submit', (e) => {
@@ -2558,6 +2768,7 @@ function openCatForm(cat, opts = {}) {
   });
 }
 async function deleteCategory(c, done = null) {
+  if (c.id === FREE) return toast('Free spend is built in, so it stays. You can rename it.');
   let target;
   if (c.parentId) target = catById(c.parentId);
   else {
@@ -2694,8 +2905,10 @@ document.addEventListener('click', (e) => {
     case 'go-wallet': ui.tab = 'wallet'; ui.walletSeg = el.dataset.seg; render(); scrollTo(0, 0); break;
     case 'budget-detail': openBudgetDetail(id); break;
     case 'edit-budget': openBudgetForm(id); break;
-    case 'move-left': openMoveForm(id, el.dataset.period, state.goals.length ? 'savings' : 'wallet'); break;
-    case 'left-wallet': returnToWallet(id, el.dataset.period); break;
+    case 'move-left': openMoveForm(id, el.dataset.period, state.goals.length ? 'savings' : 'free'); break;
+    case 'left-rollover': quickLeftover(id, el.dataset.period, 'rollover'); break;
+    case 'left-free': quickLeftover(id, el.dataset.period, 'free'); break;
+    case 'free-detail': openFreeDetail(); break;
     case 'income-basis': askExpectedIncome().then((ok) => { if (ok) { render(); toast('Saved'); } }); break;
     case 'add-account': openAccountForm(null); break;
     case 'account-detail': openAccountDetail(id); break;
@@ -3014,8 +3227,10 @@ $('#brand-logo').innerHTML = logoSVG();
 runSplash();
 save(); // persist any data migration right away
 const autoLogged = processRecurring();
+const autoMoved = autoLeftovers(); // budgets set to roll over / send leftovers to Free spend
 render();
 if (!state.settings.onboarded) onboarding();
+else if (autoMoved.length) toast(autoMoved.length === 1 ? autoMoved[0] : `${autoMoved.length} budget leftovers handled for the new period`);
 else if (autoLogged) toast(`${autoLogged} recurring entr${autoLogged === 1 ? 'y' : 'ies'} logged`);
 
 if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
