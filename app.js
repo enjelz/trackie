@@ -6,7 +6,7 @@
    ========================================================= */
 
 const STORAGE_KEY = 'budget-tracker-v1';
-const APP_VERSION = '3.14.1';
+const APP_VERSION = '3.15.0';
 
 const PALETTE = ['#ec4899', '#a78bfa', '#fb923c', '#34d399', '#60a5fa', '#f43f5e', '#c084fc',
   '#fbbf24', '#2dd4bf', '#f472b6', '#818cf8', '#fda4af', '#a3e635', '#e879f9'];
@@ -748,7 +748,7 @@ function leftoverMove(gid, periodKey, kind, amount, { toId = null, acc = null, a
   else if (kind === 'budget') Object.assign(m, { toKind: 'budget', toId, toPeriod: periodOf(budgetOf(toId).period, today).key });
   else if (kind === 'savings') {
     const tx = { id: uid(), type: 'save', flow: 'in', amount: m.amount, goalId: toId, accountId: acc, date: today,
-      note: `Unused ${catById(gid)?.name || ''} money`, createdAt: Date.now() };
+      note: gid === FREE ? 'From Free spend' : `Unused ${catById(gid)?.name || ''} money`, createdAt: Date.now() };
     state.transactions.push(tx);
     Object.assign(m, { toKind: 'savings', toId, txId: tx.id });
   }
@@ -1519,42 +1519,103 @@ function viewBudgets() {
       </span></button>`;
   };
 
-  // The top of the page is Free spend: each budget's own "left" is in the list below.
+  // A category without a budget sits in the same list, waiting for a limit.
+  const bare = (g) => {
+    const sp = spentBetween(monthOf(todayISO()) + '-01', todayISO(), (t) => groupId(t.catId) === g.id);
+    return `<button class="bl-row bare" data-action="edit-budget" data-id="${g.id}">
+      <span class="ic sm" style="--c:${esc(g.color)}">${esc(g.icon)}</span>
+      <span class="bl-main"><span class="bl-line"><b class="bl-name">${esc(g.name)}</b><span class="bl-set">Set budget</span></span>
+        <span class="muted small">${sp ? `${fmt(sp)} this month, from Free spend` : 'No budget yet'}</span></span></button>`;
+  };
+
+  // The top of the page is Free spend: what's in your wallet that no budget is holding.
   const fs = currentStats(FREE);
   const noAcc = !state.accounts.length;
   const mon = esc(monthLabel(fs.p.key, 'long').split(' ')[0]);
-  const days = fs.daysLeft > 1 ? `${fs.daysLeft} days left` : fs.daysLeft ? 'last day of the month' : '';
-  const sub = noAcc ? 'Add an account in Wallet so Trackie knows how much you have.'
-    : fs.left < 0 ? `Your budgets need ${fmt(-fs.left)} more than your wallet has.`
-    : fs.left > 0 && fs.daysLeft > 1 ? `${fmt(fs.perDay)} a day · ${days}` : days;
+  const wallet = Math.max(0, fs.wallet);
+  const freePart = wallet > 0 ? Math.max(0, Math.min(fs.left, wallet)) / wallet * 100 : 0;
+  const pills = [];
+  if (!noAcc && fs.left > 0 && fs.daysLeft > 1) pills.push(`<b>${fmt(fs.perDay)}</b> a day`);
+  if (fs.daysLeft) pills.push(fs.daysLeft > 1 ? `${fs.daysLeft} days left` : 'Last day');
+  if (fs.spent > 0) pills.push(`${fmt(fs.spent)} spent in ${mon}`);
 
   return `
-    <button class="hero soft bh" data-action="free-detail">
-      <div class="label">🎈 ${fs.left < 0 ? 'Free spend is short' : 'Free to spend'}<span class="bh-chev">›</span></div>
-      <div class="big ${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</div>
-      ${sub ? `<div class="small bh-sub">${sub}</div>` : ''}
-      ${fs.spent > 0 ? `<div class="small bh-sub dim">${fmt(fs.spent)} spent freely in ${mon}</div>` : ''}
-    </button>
+    <section class="hero soft fh">
+      <div class="fh-top" data-action="free-detail">
+        <span class="fh-ic">🎈</span>
+        <span class="fh-t"><span class="label">${fs.left < 0 ? 'Free spend is short' : 'Free to spend'}</span>
+          <span class="big ${fs.left < 0 ? 'expense' : ''}" data-fit="${fs.left}">${fmt(fs.left)}</span></span>
+        <span class="bh-chev">›</span>
+      </div>
+      ${noAcc ? `<div class="small bh-sub">Add an account in Wallet so Trackie knows how much you have.</div>`
+        : fs.left < 0 ? `<div class="small bh-sub">Your budgets need ${fmt(-fs.left)} more than your wallet has.</div>`
+        : `<div class="fh-split" data-action="free-detail"><i style="width:${freePart.toFixed(1)}%"></i></div>
+          <div class="fh-key small"><span><i class="k-free"></i>Free ${fmt(Math.max(0, fs.left))}</span><span><i class="k-held"></i>In budgets ${fmt(fs.committed)}</span></div>`}
+      ${pills.length ? `<div class="fh-pills">${pills.map((x) => `<span>${x}</span>`).join('')}</div>` : ''}
+      ${!noAcc ? `<div class="fh-acts">
+        <button class="fh-btn" data-action="free-save" ${fs.left > 0 ? '' : 'disabled'}>🐷 Move to savings</button>
+        <button class="fh-btn" data-action="review">📊 Review</button></div>` : ''}
+    </section>
     ${leftoverBanners()}
     ${tip ? tipsHTML([tip], 'recent') : ''}
 
-    ${ids.length ? `<div class="sec-head"><h2>Your budgets</h2>${unbudgeted.length ? '' : `<button class="link" data-action="add-cat">+ Add</button>`}</div>
-      <section class="card bl">${stats.map(row).join('')}</section>
+    ${ids.length || unbudgeted.length ? `<div class="sec-head"><h2>Your budgets</h2><button class="link" data-action="add-budget-cat">+ Add category</button></div>
+      <section class="card bl">${stats.map(row).join('')}${unbudgeted.map(bare).join('')}</section>
+      <p class="muted small center bl-hint">Tap a category to see it · press and hold to edit or delete it</p>
       ${usesPct ? `<button class="link small pct-note" data-action="income-basis">% budgets use ${basis.source === 'expected' ? 'your expected income' : 'income logged this month'} (${fmt(basis.amount)}) · Change</button>` : ''}`
-    : !unbudgeted.length ? `<section class="card empty">
-        <b>Make your own categories ${fx('💗')}</b><br>Add the things you spend on, like Food or Rent, then give each one a budget. Whatever you don't budget stays in 🎈 Free spend.
-        <button class="btn" style="margin-top:12px" data-action="add-cat">+ Add categories</button></section>` : ''}
-
-    ${unbudgeted.length ? `<div class="sec-head"><h2>${ids.length ? 'No budget yet' : 'Give a category a budget'}</h2><button class="link" data-action="add-cat">+ Category</button></div>
-      <section class="card nb">
-        <div class="chips">${unbudgeted.map((g) => `<button class="chip" data-action="edit-budget" data-id="${g.id}">${esc(g.icon)} ${esc(g.name)} <span class="plus">＋</span></button>`).join('')}</div>
-        <div class="muted small" style="margin-top:10px">Tap one to give it a limit. Until then, its spending comes out of 🎈 Free spend.</div>
-      </section>` : ''}
+    : `<section class="card empty">
+        <b>Make your own categories ${fx('💗')}</b><br>Add the things you spend on, like Food or Rent, and give each one a budget. Whatever you don't budget stays in 🎈 Free spend.
+        <button class="btn" style="margin-top:12px" data-action="add-budget-cat">+ Add a category</button></section>`}
 
     <div class="sec-head"><h2>Bills & subscriptions</h2></div>
-    <section class="card list-card rec-list">${recEntryCards()}</section>
-    <button class="link manage-cats" data-action="manage-cats">Manage categories</button>`;
+    <section class="card list-card rec-list">${recEntryCards()}</section>`;
 }
+// Add categories, then set a budget for each new one in turn.
+function addBudgetCategories() {
+  openCatSuggest({ type: 'expense', onDone: (ids) => { const q = ids.filter((id) => id && !state.budgets[id]); if (q.length) openBudgetForm(q[0], { queue: q.slice(1), fresh: true }); } });
+}
+/* Press and hold a category on Budgets: edit, subcategories, budget, delete. */
+function openCatActions(gid) {
+  const c = catById(gid); if (!c || gid === FREE) return;
+  const has = !!state.budgets[gid];
+  openPickerLayer(`${c.icon} ${c.name}`, `<div class="ca-list">
+      <button type="button" class="ca-opt" data-ca="edit">✏️ <span>Edit name, icon & budget</span></button>
+      <button type="button" class="ca-opt" data-ca="subs">🏷️ <span>Add subcategories</span></button>
+      ${has ? '<button type="button" class="ca-opt" data-ca="unbudget">⏸️ <span>Remove the budget, keep the category</span></button>' : ''}
+      <button type="button" class="ca-opt danger" data-ca="delete">🗑️ <span>Delete category</span></button></div>`, (pk, close) => {
+    pk.addEventListener('click', async (e) => {
+      const b = e.target.closest('[data-ca]'); if (!b) return;
+      close();
+      const a = b.dataset.ca;
+      if (a === 'edit') openBudgetForm(gid);
+      if (a === 'subs') openCatSuggest({ parentId: gid });
+      if (a === 'delete') deleteCategory(c);
+      if (a === 'unbudget') {
+        if (!await confirmDelete(`Remove the ${c.name} budget?`, 'The category and your spending history stay. Its spending comes out of Free spend.', 'Remove')) return;
+        delete state.budgets[gid]; save(); render(); toast('Budget removed');
+      }
+    });
+  });
+}
+// Long press (or right-click) on a category row.
+(() => {
+  let timer = null, sx = 0, sy = 0, fired = false;
+  const unpress = () => $$('.bl-row.pressing').forEach((r) => r.classList.remove('pressing'));
+  const cancel = () => { clearTimeout(timer); timer = null; unpress(); };
+  document.addEventListener('pointerdown', (e) => {
+    const row = e.target.closest('.bl-row[data-id]'); if (!row) return;
+    cancel(); fired = false; sx = e.clientX; sy = e.clientY;
+    row.classList.add('pressing');
+    timer = setTimeout(() => { timer = null; fired = true; unpress(); navigator.vibrate?.(15); openCatActions(row.dataset.id); }, 480);
+  });
+  document.addEventListener('pointermove', (e) => { if (timer && Math.hypot(e.clientX - sx, e.clientY - sy) > 10) cancel(); });
+  document.addEventListener('pointerup', cancel);
+  document.addEventListener('pointercancel', cancel);
+  document.addEventListener('scroll', cancel, true);
+  // The click that ends a long press shouldn't also open the category.
+  document.addEventListener('click', (e) => { if (fired && e.target.closest('.bl-row')) { e.stopPropagation(); e.preventDefault(); fired = false; } }, true);
+  document.addEventListener('contextmenu', (e) => { const row = e.target.closest('.bl-row[data-id]'); if (!row) return; e.preventDefault(); if (!fired) { cancel(); openCatActions(row.dataset.id); } });
+})();
 function openFreeDetail() {
   const c = catById(FREE);
   const p = periodOf('monthly', todayISO());
@@ -1934,7 +1995,9 @@ function viewMore() {
         <div class="setting"><span>Week starts on</span><select class="input" id="s-week">
           ${[[1, 'Monday'], [0, 'Sunday'], [6, 'Saturday']].map(([v, l]) => `<option value="${v}" ${Number(s.weekStart) === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
         <div class="setting"><span>Expected monthly income<small>Used for % budgets</small></span>
-          <button class="chip" data-action="income-basis">${s.expectedIncome > 0 ? fmt(s.expectedIncome) : 'Not set'}</button></div>`)}
+          <button class="chip" data-action="income-basis">${s.expectedIncome > 0 ? fmt(s.expectedIncome) : 'Not set'}</button></div>
+        <div class="setting"><span>Income categories<small>Spending categories live in Budgets (press and hold one to edit it)</small></span>
+          <button class="chip" data-action="income-cats">${groupsOf('income').length || 'Add'}</button></div>`)}
       ${fold('backup', 'Backup & restore', 'Save a copy of your data', `
         <p class="muted small" style="margin-top:0">Your data lives only on this phone. Export a backup now and then (e.g. to Google Drive).</p>
         <button class="btn" data-action="export-json">Export backup (.json)</button>
@@ -2173,7 +2236,21 @@ function openBudgetForm(gid, opts = {}) {
         <option value="percent" ${sv.mode === 'percent' ? 'selected' : ''}>%</option></select></div>`;
   }).join('');
 
-  openSheet(`${g.icon} ${g.name} budget`, `<form id="b-form" autocomplete="off">
+  // After adding categories, each new one gets its budget in turn (opts.queue holds the rest).
+  const next = () => { const q = opts.queue || []; if (q.length) openBudgetForm(q[0], { queue: q.slice(1), fresh: true }); else closeSheet(); };
+  const rename = (sh) => {
+    const name = $('#b-name', sh).value.replace(/\s+/g, ' ').trim().slice(0, 30);
+    if (!name) { toast('Enter a name'); return false; }
+    if (groupsOf('expense').some((x) => x.id !== gid && x.name.toLowerCase() === name.toLowerCase())) { toast('You already have a category with that name'); return false; }
+    g.name = name; g.icon = iconValue(sh, 'b-icon');
+    return true;
+  };
+  openSheet(existing ? 'Edit budget' : opts.fresh ? `Set a budget for ${g.name}` : 'Set a budget', `<form id="b-form" autocomplete="off">
+    ${opts.fresh ? `<p class="muted small" style="margin-top:-6px">${esc(g.icon)} ${esc(g.name)} is added ${fx('✨')} Give it a limit now, or skip and its spending comes out of 🎈 Free spend.</p>` : ''}
+    <div class="add-cat">
+      <div class="field"><span>Icon</span>${iconPicker('b-icon', g.icon)}</div>
+      <label class="field"><span>Category name</span><input class="input" id="b-name" maxlength="30" value="${esc(g.name)}" required></label>
+    </div>
     <div class="field"><span>How often?</span>${seg([['weekly', 'Weekly'], ['monthly', 'Monthly']], b.period, 'b-period')}</div>
     <div class="field"><span>Budget type</span>${seg([['fixed', 'Fixed amount'], ['percent', '% of income']], b.mode, 'b-mode')}</div>
     <div class="field"><span id="b-val-label"></span>${calcHTML('b-value', b.value, { percent: b.mode === 'percent' })}</div>
@@ -2190,6 +2267,7 @@ function openBudgetForm(gid, opts = {}) {
       <div class="hint" id="b-subtotal"></div>
     </div>
     <button class="btn" type="submit">Save budget</button>
+    ${existing ? '' : `<button class="btn secondary" type="button" id="b-skip">${opts.fresh ? 'Not now' : 'Save name only'}</button>`}
     ${existing ? '<button class="btn danger" type="button" id="b-remove">Remove budget</button>' : ''}
   </form>`, (sh) => {
     const calc = $('#b-value', sh);
@@ -2267,17 +2345,22 @@ function openBudgetForm(gid, opts = {}) {
     $('#b-form', sh).addEventListener('submit', (e) => {
       e.preventDefault();
       preview();
+      if (!rename(sh)) return;
       const value = round2(b.value);
       if (!(value > 0)) return toast(b.mode === 'percent' ? 'Enter a percentage' : 'Enter an amount');
       if (b.mode === 'percent' && value > 100) return toast('Percent must be 100 or less');
       const since = existing && existing.period === b.period ? existing.since : periodOf(b.period, todayISO()).start;
       state.budgets[gid] = { period: b.period, mode: b.mode, value, subs: b.subs, since, leftover: b.leftover || 'ask' };
-      save(); closeSheet(); render(); toast(`Budget saved ${fx('💗')}`);
+      save(); render(); toast(`${g.name} budget saved ${fx('💗')}`); next();
     });
     $('#b-remove', sh)?.addEventListener('click', async () => {
       if (!await confirmDelete(`Remove the ${g.name} budget?`, 'Your spending history stays. Only the limit and its brackets are removed.', 'Remove')) return;
       delete state.budgets[gid];
       save(); closeSheet(); render(); toast('Budget removed');
+    });
+    $('#b-skip', sh)?.addEventListener('click', () => {
+      if (!rename(sh)) return;
+      readSubs(); save(); render(); next();
     });
   });
 }
@@ -2369,8 +2452,9 @@ function openMoveForm(gid, periodKey, preset = 'free') {
   const past = p.end < todayISO();
   const otherBudgets = budgetIds().filter((id) => id !== gid);
   const opt = (v, label, on) => `<option value="${v}" ${on ? 'selected' : ''}>${label}</option>`;
-  openSheet('Unused money', `<form id="m-form">
-    <p class="muted small" style="margin-top:-6px">${esc(g.icon)} ${esc(g.name)} · ${esc(periodLabel(b.period, p))} — ${fmt(st.left)} unused</p>
+  const isFree = gid === FREE;
+  openSheet(isFree ? 'Move Free spend money' : 'Unused money', `<form id="m-form">
+    <p class="muted small" style="margin-top:-6px">${isFree ? `🎈 ${fmt(st.left)} free to spend right now` : `${esc(g.icon)} ${esc(g.name)} · ${esc(periodLabel(b.period, p))} — ${fmt(st.left)} unused`}</p>
     ${calcHTML('m-amount', st.left)}
     <label class="field"><span>Where should it go?</span><select class="input" id="m-dest">
       ${past ? opt('rollover:', `↪ Roll over into ${b.period === 'weekly' ? 'this week' : 'this month'}`, preset === 'rollover') : ''}
@@ -2378,7 +2462,7 @@ function openMoveForm(gid, periodKey, preset = 'free') {
       ${state.goals.length ? `<optgroup label="Savings goals">${state.goals.map((x, i) => opt(`savings:${x.id}`, `${esc(x.icon)} ${esc(x.name)}`, preset === 'savings' && i === 0)).join('')}</optgroup>` : ''}
       ${otherBudgets.length ? `<optgroup label="Another budget (this period)">${otherBudgets.map((id) => { const c = catById(id); return opt(`budget:${id}`, `${esc(c.icon)} ${esc(c.name)}`); }).join('')}</optgroup>` : ''}
     </select></label>
-    <label class="field" id="m-acc-wrap"><span>Take the money from</span><select class="input" id="m-acc">${accountOptions(lastAccount(), { none: state.accounts.length ? "Don't change account balances" : 'No accounts yet' })}</select></label>
+    <label class="field" id="m-acc-wrap"><span>Take the money from</span><select class="input" id="m-acc">${accountOptions(lastAccount(), isFree ? {} : { none: state.accounts.length ? "Don't change account balances" : 'No accounts yet' })}</select></label>
     <div class="hint" id="m-hint"></div>
     ${!state.goals.length ? '<div class="hint">Tip: create a savings goal in Wallet → Savings to save unused money.</div>' : ''}
     <button class="btn" type="submit">Move money</button>
@@ -2387,7 +2471,7 @@ function openMoveForm(gid, periodKey, preset = 'free') {
       const kind = $('#m-dest', sh).value.split(':')[0];
       $('#m-acc-wrap', sh).hidden = kind !== 'savings';
       $('#m-hint', sh).textContent = { rollover: `It's added on top of this period's ${g.name} budget, for this period only.`,
-        free: "It's added to this month's Free spend, to use on anything.", savings: 'The money is set aside in your savings goal.',
+        free: "It's added to this month's Free spend, to use on anything.", savings: isFree ? 'It leaves the account you pick and goes into the goal, so Free to spend goes down by the same amount.' : 'The money is set aside in your savings goal.',
         budget: "It's added to that budget's current limit." }[kind] || '';
     };
     sync(); $('#m-dest', sh).addEventListener('change', sync);
@@ -3061,6 +3145,7 @@ async function deleteCategory(c, done = null) {
   if (c.id === FREE) return toast('Free spend is built in, so it stays. You can rename it.');
   let target;
   if (c.parentId) target = catById(c.parentId);
+  else if (c.type === 'expense') target = catById(FREE); // its spending becomes Free spend
   else {
     const others = groupsOf(c.type).filter((g) => g.id !== c.id);
     if (!others.length) return toast(`You need at least one ${c.type} category`);
@@ -3214,6 +3299,9 @@ document.addEventListener('click', (e) => {
     case 'rec-pay': payRecurring(id); break;
     case 'add-cat': openCatSuggest({ type: el.dataset.type || 'expense' }); break;
     case 'manage-cats': openCategoryManager(); break;
+    case 'income-cats': openCategoryManager('income'); break;
+    case 'add-budget-cat': addBudgetCategories(); break;
+    case 'free-save': state.goals.length ? openMoveForm(FREE, monthOf(todayISO()), 'savings') : (toast('Make a savings goal first'), openGoalForm(null)); break;
     case 'manage-rec': openRecManager(el.dataset.kind || 'recs'); break;
     case 'add-sub': openCatSuggest({ parentId: id }); break;
     case 'edit-cat': { const c = catById(id); if (c) openCatForm(c); break; }
